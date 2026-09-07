@@ -12,10 +12,12 @@ import { StudioPage } from './pages/StudioPage'
 import { VideosPage } from './pages/VideosPage'
 import { StoreProvider } from './store'
 
+const basename = import.meta.env.BASE_URL.replace(/\/$/, '')
+
 export default function App() {
   return (
     <StoreProvider>
-      <BrowserRouter>
+      <BrowserRouter basename={basename}>
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<DashboardPage />} />

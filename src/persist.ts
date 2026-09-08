@@ -1,5 +1,23 @@
 import type { AppState } from './types'
 
+const STORAGE_VERSION = '3'
+const VERSION_KEY = 'regia-storage-version'
+
+export function wipeRegiaStorage() {
+  const keys: string[] = []
+  for (let i = 0; i < localStorage.length; i += 1) {
+    const key = localStorage.key(i)
+    if (key?.startsWith('regia-')) keys.push(key)
+  }
+  for (const key of keys) localStorage.removeItem(key)
+}
+
+export function migrateStorage() {
+  if (localStorage.getItem(VERSION_KEY) === STORAGE_VERSION) return
+  wipeRegiaStorage()
+  localStorage.setItem(VERSION_KEY, STORAGE_VERSION)
+}
+
 export function emptyState(): AppState {
   return { companies: [], videos: [] }
 }

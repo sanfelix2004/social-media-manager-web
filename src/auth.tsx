@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { COMPANY_COLORS, initialsFrom, uid } from './lib'
+import { migrateStorage, wipeRegiaStorage } from './persist'
 import type { Company } from './types'
 
 const COMPANIES_KEY = 'regia-companies'
@@ -12,12 +13,15 @@ type StoredCompany = Company & { passwordHash: string }
 type AuthCtx = {
   company: SessionCompany | null
   companies: SessionCompany[]
-  createCompany: (name: string, password: string, color: string) => Promise<void>
+  createCompany: (name: string, password: string, color?: string) => Promise<void>
   signIn: (companyId: string, password: string) => Promise<void>
   signOut: () => void
+  resetAll: () => void
 }
 
 const AuthContext = createContext<AuthCtx | null>(null)
+
+migrateStorage()
 
 function strip(account: StoredCompany): SessionCompany {
   return { id: account.id, name: account.name, color: account.color, initials: account.initials }
@@ -66,7 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       createCompany: async (name, password, color) => {
         const trimmed = name.trim()
         if (!trimmed) throw new Error('Inserisci il nome dell’azienda')
-        if (password.length < 4) throw new Error('La password deve avere almeno 4 caratteri')
+        if (!password.trim()) throw new Error('Inserisci la password')
         const id = uid()
         const account: StoredCompany = {
           id,
@@ -84,6 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signIn: async (companyId, password) => {
         const account = stored.find((a) => a.id === companyId)
         if (!account) throw new Error('Azienda non trovata')
+        if (!password.trim()) throw new Error('Inserisci la password')
         const hash = await hashPassword(companyId, password)
         if (hash !== account.passwordHash) throw new Error('Password non corretta')
         localStorage.setItem(SESSION_KEY, companyId)
@@ -91,6 +96,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       signOut: () => {
         localStorage.removeItem(SESSION_KEY)
+        setCompany(null)
+      },
+      resetAll: () => {
+        wipeRegiaStorage()
+        localStorage.setItem('regia-storage-version', '3')
+        setStored([])
         setCompany(null)
       },
     }

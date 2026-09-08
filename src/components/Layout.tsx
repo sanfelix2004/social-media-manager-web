@@ -11,6 +11,7 @@ import {
   Building2,
 } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
+import { useAuth } from '../auth'
 import { useStore } from '../store'
 
 const links = [
@@ -27,9 +28,16 @@ const links = [
 ]
 
 export function Layout() {
-  const { inbox, videos, companies } = useStore()
+  const { inbox, videos, companies, saveStatus } = useStore()
+  const { org, user, profileName, signOut, selectOrg } = useAuth()
   const unread = inbox.filter((i) => !i.replied).length
   const review = videos.filter((v) => v.status === 'review').length
+  const initials = (profileName || user?.email || 'SM')
+    .split(/[\s@]/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase())
+    .join('') || 'SM'
 
   return (
     <div className="app-shell">
@@ -67,15 +75,44 @@ export function Layout() {
           })}
         </nav>
         <div className="border-t border-white/10 px-5 py-4">
-          <p className="text-[11px] uppercase tracking-widest text-paper/40">{companies.length} aziende in roster</p>
+          <p className="text-[11px] uppercase tracking-widest text-paper/40">
+            {org?.name} · {companies.length} aziende
+          </p>
+          <p className="mt-1 text-[11px] text-paper/40">
+            {saveStatus === 'saving' ? 'Salvataggio…' : saveStatus === 'saved' ? 'Salvato nel cloud' : saveStatus === 'error' ? 'Errore di salvataggio' : 'Cloud'}
+            {org ? ` · codice ${org.invite_code}` : ''}
+          </p>
           <div className="mt-2 flex items-center gap-3">
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-ember text-sm font-semibold text-white">
-              SM
+              {initials}
             </span>
-            <div>
-              <p className="text-sm font-semibold">Tu</p>
-              <p className="text-[12px] text-paper/50">Social media manager</p>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold">{profileName || user?.email}</p>
+              <p className="truncate text-[12px] text-paper/50">{user?.email}</p>
             </div>
+          </div>
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              className="text-[11px] font-semibold text-paper/55 hover:text-paper"
+              onClick={() => selectOrg(null)}
+            >
+              Cambia org
+            </button>
+            <button
+              type="button"
+              className="text-[11px] font-semibold text-paper/55 hover:text-paper"
+              onClick={() => void navigator.clipboard.writeText(org?.invite_code ?? '')}
+            >
+              Copia invito
+            </button>
+            <button
+              type="button"
+              className="text-[11px] font-semibold text-paper/55 hover:text-paper"
+              onClick={() => void signOut()}
+            >
+              Esci
+            </button>
           </div>
         </div>
       </aside>

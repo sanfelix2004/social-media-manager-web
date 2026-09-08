@@ -4,12 +4,14 @@ import { ArrowRight, CheckCircle2, Clock3, Film, MessageCircle } from 'lucide-re
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { engagement, formatNumber, STATUS_META, videoDayLabel } from '../lib'
+import { useAuth } from '../auth'
 import { useStore } from '../store'
 import { CompanyMark, PlatformDots, StatusBadge } from '../components/ui'
 
 export function DashboardPage() {
   const today = new Date()
   const { videos, companies, inbox, tasks } = useStore()
+  const { profileName, org } = useAuth()
   const weekEnd = addDays(today, 7)
   const thisWeek = videos.filter((v) => {
     const d = parseISO(v.scheduledAt)
@@ -37,10 +39,11 @@ export function DashboardPage() {
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-mute">
             {format(today, 'EEEE d MMMM', { locale: it })}
           </p>
-          <h1 className="font-display text-4xl text-ink">Buongiorno.</h1>
+          <h1 className="font-display text-4xl text-ink">Buongiorno{profileName ? `, ${profileName.split(' ')[0]}` : ''}.</h1>
           <p className="mt-1 max-w-xl text-sm text-mute">
+            {org ? `${org.name}. ` : ''}
             {companies.length === 0
-              ? 'Aggiungi la prima azienda e inizia a riempire il calendario.'
+              ? 'Aggiungi la prima azienda e inizia a riempire il calendario. Tutto si salva nel cloud.'
               : `Oggi hai ${todayVideos.length} uscite, ${inReview.length} video in attesa del cliente e ${unread.length} commenti aperti.`}
           </p>
         </div>

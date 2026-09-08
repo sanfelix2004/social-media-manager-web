@@ -8,12 +8,14 @@ import {
   isToday,
   startOfMonth,
 } from 'date-fns'
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { ChevronLeft, ChevronRight, Copy, Plus } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { optionDragLabel, pasteShortcutLabel, useCopiedVideo } from '../clipboard'
 import {
   KIND_CREATE_LABEL,
   KIND_META,
   KINDS,
+  cloneOntoDay,
   contentKind,
   keepTime,
   monthTitle,
@@ -34,7 +36,8 @@ function atTen(day: Date) {
 }
 
 export function CalendarPage() {
-  const { videos, companies, updateVideo } = useStore()
+  const { videos, companies, addVideo, updateVideo } = useStore()
+  const { copied, copyVideo } = useCopiedVideo()
   const [cursor, setCursor] = useState(() => new Date())
   const [status, setStatus] = useState<VideoStatus | 'all'>('all')
   const [kindFilter, setKindFilter] = useState<ContentKind | 'all'>('all')
@@ -42,6 +45,10 @@ export function CalendarPage() {
   const [creating, setCreating] = useState<{ day: Date; kind: ContentKind } | null>(null)
   const [pickDay, setPickDay] = useState<string | null>(null)
   const [dragId, setDragId] = useState<string | null>(null)
+  const [hoverDay, setHoverDay] = useState<Date | null>(null)
+  const [hoverVideoId, setHoverVideoId] = useState<string | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
+  const dropCopyRef = useRef(false)
 
   const filtered = useMemo(() => {
     return videos.filter((v) => {
@@ -57,15 +64,53 @@ export function CalendarPage() {
     return eachDayOfInterval({ start, end })
   }, [cursor])
 
+  useEffect(() => {
+    if (!copied) return
+    setToast(`Copiato «${copied.title}». Incolla su un altro giorno con ${pasteShortcutLabel()} o ${optionDragLabel()}.`)
+    const timer = window.setTimeout(() => setToast(null), 4500)
+    return () => window.clearTimeout(timer)
+  }, [copied])
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const meta = e.metaKey || e.ctrlKey
+      if (!meta) return
+      const target = e.target as HTMLElement | null
+      if (target?.closest('input, textarea, select')) return
+      if (e.key === 'c' || e.key === 'C') {
+        const video = videos.find((v) => v.id === hoverVideoId)
+        if (!video) return
+        e.preventDefault()
+        copyVideo(video)
+        return
+      }
+      if (e.key === 'v' || e.key === 'V') {
+        if (!copied || !hoverDay) return
+        e.preventDefault()
+        addVideo(cloneOntoDay(copied, hoverDay))
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [addVideo, copied, copyVideo, hoverDay, hoverVideoId, videos])
+
   function companyOf(id: string) {
     return companies.find((c) => c.id === id)
   }
 
-  function onDropDay(day: Date) {
+  function onDropDay(day: Date, copy: boolean) {
     if (!dragId) return
     const video = videos.find((v) => v.id === dragId)
-    if (video) updateVideo(dragId, { scheduledAt: keepTime(video.scheduledAt, day) })
+    if (video) {
+      if (copy) addVideo(cloneOntoDay(video, day))
+      else updateVideo(dragId, { scheduledAt: keepTime(video.scheduledAt, day) })
+    }
     setDragId(null)
+  }
+
+  function pasteOnDay(day: Date) {
+    if (!copied) return
+    addVideo(cloneOntoDay(copied, day))
   }
 
   function startCreate(day: Date, kind: ContentKind) {
@@ -153,9 +198,26 @@ export function CalendarPage() {
               className={`cal-cell group flex min-h-[132px] flex-col p-1.5 ${outside ? 'bg-paper/70' : 'bg-paper-2'} ${
                 today && isSameMonth(day, cursor) ? 'bg-amber-50/80' : ''
               }`}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={() => onDropDay(day)}
+              onMouseEnter={() => setHoverDay(day)}
+              onDragOver={(e) => {
+                e.preventDefault()
+                const copy = e.altKey || e.ctrlKey
+                dropCopyRef.current = copy
+                e.dataTransfer.dropEffect = copy ? 'copy' : 'move'
+              }}
+              onDrop={(e) => {
+                e.preventDefault()
+                onDropDay(day, e.altKey || e.ctrlKey || dropCopyRef.current)
+                dropCopyRef.current = false
+              }}
               onDoubleClick={() => setPickDay(dayKey)}
+              onContextMenu={(e) => {
+                if (!copied) return
+                const target = e.target as HTMLElement
+                if (target.closest('[data-cal-card]')) return
+                e.preventDefault()
+                pasteOnDay(day)
+              }}
             >
               <div className="mb-1 flex items-center justify-between px-1">
                 <span
@@ -198,13 +260,22 @@ export function CalendarPage() {
                   const meta = KIND_META[kind]
                   const done = video.status === 'done'
                   return (
-                    <button
+                    <div
                       key={video.id}
-                      type="button"
+                      data-cal-card
                       draggable
-                      onDragStart={() => setDragId(video.id)}
-                      onClick={() => setEditing(video)}
-                      className="flex w-full items-start gap-1.5 rounded-lg px-1.5 py-1 text-left shadow-sm hover:brightness-95"
+                      onDragStart={(e) => {
+                        setDragId(video.id)
+                        e.dataTransfer.effectAllowed = 'copyMove'
+                      }}
+                      onMouseEnter={() => setHoverVideoId(video.id)}
+                      onMouseLeave={() => setHoverVideoId((id) => (id === video.id ? null : id))}
+                      onContextMenu={(e) => {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        copyVideo(video)
+                      }}
+                      className="group/card relative flex w-full items-start gap-1.5 rounded-lg px-1.5 py-1 text-left shadow-sm hover:brightness-95"
                       style={{
                         background: meta.bg,
                         color: meta.text,
@@ -212,7 +283,7 @@ export function CalendarPage() {
                         opacity: done ? 0.5 : 1,
                       }}
                     >
-                      <span className="mt-0.5 min-w-0 flex-1">
+                      <button type="button" onClick={() => setEditing(video)} className="mt-0.5 min-w-0 flex-1 text-left">
                         <span className={`block truncate text-[11.5px] font-semibold leading-tight ${done ? 'line-through' : ''}`}>
                           {video.title}
                         </span>
@@ -220,8 +291,19 @@ export function CalendarPage() {
                           {meta.label} · {videoTime(video)} · {company?.initials}
                           <PlatformDots platforms={video.platforms} />
                         </span>
-                      </span>
-                    </button>
+                      </button>
+                      <button
+                        type="button"
+                        title="Copia"
+                        className="mt-0.5 hidden rounded-md p-0.5 opacity-80 hover:bg-white/50 group-hover/card:block"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          copyVideo(video)
+                        }}
+                      >
+                        <Copy size={12} />
+                      </button>
+                    </div>
                   )
                 })}
               </div>
@@ -229,6 +311,12 @@ export function CalendarPage() {
           )
         })}
       </div>
+
+      {toast ? (
+        <div className="pointer-events-none fixed bottom-5 left-1/2 z-40 -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-sm font-semibold text-paper shadow-lg">
+          {toast}
+        </div>
+      ) : null}
 
       <VideoDrawer
         video={editing}

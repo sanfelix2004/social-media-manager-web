@@ -1,6 +1,7 @@
 import { format, parseISO } from 'date-fns'
 import { X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { pasteShortcutLabel, useCopiedVideo } from '../clipboard'
 import {
   KIND_CREATE_LABEL,
   KIND_META,
@@ -8,6 +9,7 @@ import {
   PLATFORM_META,
   contentKind,
   kindToFormat,
+  matchExistingVideos,
   uid,
   type ContentKind,
 } from '../lib'
@@ -44,7 +46,8 @@ type Props = {
 }
 
 export function VideoDrawer({ video, createOn, createKind = 'video', onClose }: Props) {
-  const { companies, addVideo, updateVideo, deleteVideo } = useStore()
+  const { companies, videos, addVideo, updateVideo, deleteVideo } = useStore()
+  const { copyVideo } = useCopiedVideo()
   const open = Boolean(video || createOn)
   const initial = useMemo(() => {
     if (video) return video
@@ -53,18 +56,62 @@ export function VideoDrawer({ video, createOn, createKind = 'video', onClose }: 
   }, [video, createOn, createKind, companies])
 
   const [draft, setDraft] = useState<Video | null>(initial)
+  const [touchedMeta, setTouchedMeta] = useState(false)
+  const [showMatches, setShowMatches] = useState(false)
 
   useEffect(() => {
     setDraft(initial)
+    setTouchedMeta(false)
+    setShowMatches(false)
   }, [initial])
 
+  const matches = useMemo(() => {
+    if (!draft?.title.trim()) return []
+    return matchExistingVideos(videos, draft.title, {
+      excludeId: draft.id,
+      preferKind: contentKind(draft.format),
+    })
+  }, [videos, draft])
+
   if (!open || !draft) return null
+
+  function applyMatch(match: Video, fillTitle: boolean) {
+    setDraft((d) => {
+      if (!d) return d
+      return {
+        ...d,
+        title: fillTitle ? match.title : d.title,
+        format: match.format,
+        platforms: [...match.platforms],
+      }
+    })
+  }
 
   function patch<K extends keyof Video>(key: K, value: Video[K]) {
     setDraft((d) => (d ? { ...d, [key]: value } : d))
   }
 
+  function onTitleChange(value: string) {
+    setDraft((d) => {
+      if (!d) return d
+      const next = { ...d, title: value }
+      if (video || touchedMeta || value.trim().length < 2) return next
+      const [best] = matchExistingVideos(videos, value, {
+        excludeId: d.id,
+        preferKind: contentKind(d.format),
+      })
+      if (!best) return next
+      return {
+        ...next,
+        format: best.format,
+        platforms: [...best.platforms],
+      }
+    })
+    setShowMatches(true)
+  }
+
   function togglePlatform(p: Platform) {
+    setTouchedMeta(true)
     setDraft((d) => {
       if (!d) return d
       const has = d.platforms.includes(p)
@@ -99,13 +146,47 @@ export function VideoDrawer({ video, createOn, createKind = 'video', onClose }: 
           </button>
         </header>
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-          <div>
+          <div className="relative">
             <FieldLabel>Cosa caricare</FieldLabel>
             <TextInput
               value={draft.title}
-              onChange={(e) => patch('title', e.target.value)}
+              onChange={(e) => onTitleChange(e.target.value)}
+              onFocus={() => setShowMatches(true)}
+              onBlur={() => window.setTimeout(() => setShowMatches(false), 120)}
               placeholder="Es. Reel pizza del weekend"
+              autoComplete="off"
             />
+            {showMatches && matches.length > 0 ? (
+              <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-rule bg-paper-2 shadow-lg">
+                {matches.map((match) => {
+                  const meta = KIND_META[contentKind(match.format)]
+                  return (
+                    <li key={match.id}>
+                      <button
+                        type="button"
+                        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-paper"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          applyMatch(match, true)
+                          setShowMatches(false)
+                        }}
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-semibold text-ink">{match.title}</span>
+                          <span className="text-[11px] text-mute">Riprende tipo e piattaforme, non la data</span>
+                        </span>
+                        <span
+                          className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                          style={{ background: meta.bg, color: meta.text }}
+                        >
+                          {meta.label}
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : null}
           </div>
           <div>
             <FieldLabel>Tipo</FieldLabel>
@@ -117,7 +198,10 @@ export function VideoDrawer({ video, createOn, createKind = 'video', onClose }: 
                   <button
                     type="button"
                     key={kind}
-                    onClick={() => patch('format', kindToFormat(kind))}
+                    onClick={() => {
+                      setTouchedMeta(true)
+                      patch('format', kindToFormat(kind))
+                    }}
                     className="rounded-xl border px-2 py-2 text-center text-[12px] font-semibold"
                     style={
                       on
@@ -170,16 +254,28 @@ export function VideoDrawer({ video, createOn, createKind = 'video', onClose }: 
         </div>
         <footer className="flex items-center justify-between border-t border-rule px-5 py-3">
           {video ? (
-            <button
-              type="button"
-              className="text-sm font-semibold text-red-700 hover:underline"
-              onClick={() => {
-                deleteVideo(video.id)
-                onClose()
-              }}
-            >
-              Elimina
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                className="text-sm font-semibold text-red-700 hover:underline"
+                onClick={() => {
+                  deleteVideo(video.id)
+                  onClose()
+                }}
+              >
+                Elimina
+              </button>
+              <button
+                type="button"
+                className="text-sm font-semibold text-mute hover:text-ink"
+                onClick={() => {
+                  copyVideo(draft)
+                  onClose()
+                }}
+              >
+                Copia ({pasteShortcutLabel()})
+              </button>
+            </div>
           ) : (
             <span />
           )}

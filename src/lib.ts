@@ -84,3 +84,69 @@ export function keepTime(fromIso: string, ontoDay: Date): string {
   next.setHours(from.getHours(), from.getMinutes(), 0, 0)
   return next.toISOString()
 }
+
+export function foldTitle(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/gi, ' ')
+    .trim()
+}
+
+export function titleScore(query: string, title: string): number {
+  const q = foldTitle(query)
+  const t = foldTitle(title)
+  if (q.length < 2 || !t) return 0
+  if (t === q) return 100
+  if (t.startsWith(q)) return 90
+  if (q.startsWith(t) && t.length >= 3) return 75
+  if (t.includes(q)) return 70
+  const qWords = q.split(' ').filter((w) => w.length >= 2)
+  if (qWords.length === 0) return 0
+  const tWords = t.split(' ')
+  let hits = 0
+  for (const w of qWords) {
+    if (tWords.some((tw) => tw === w || tw.startsWith(w) || (w.length >= 4 && w.startsWith(tw)))) hits += 1
+  }
+  if (hits === 0) return 0
+  return Math.round(40 + (hits / qWords.length) * 30)
+}
+
+export function matchExistingVideos(
+  videos: Video[],
+  query: string,
+  options?: { excludeId?: string; preferKind?: ContentKind },
+): Video[] {
+  const scored = videos
+    .filter((v) => v.id !== options?.excludeId && v.title.trim())
+    .map((v) => {
+      let score = titleScore(query, v.title)
+      if (score > 0 && options?.preferKind && contentKind(v.format) === options.preferKind) score += 8
+      return { v, score }
+    })
+    .filter((x) => x.score >= 40)
+    .sort((a, b) => b.score - a.score || b.v.scheduledAt.localeCompare(a.v.scheduledAt))
+
+  const seen = new Set<string>()
+  const unique: Video[] = []
+  for (const { v } of scored) {
+    const key = `${foldTitle(v.title)}:${contentKind(v.format)}:${[...v.platforms].sort().join(',')}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    unique.push(v)
+    if (unique.length >= 5) break
+  }
+  return unique
+}
+
+export function cloneOntoDay(video: Video, day: Date): Video {
+  return {
+    ...video,
+    id: uid(),
+    platforms: [...video.platforms],
+    scheduledAt: keepTime(video.scheduledAt, day),
+    status: 'todo',
+    reminderSent: false,
+  }
+}

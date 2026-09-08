@@ -1,11 +1,11 @@
-import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes, ButtonHTMLAttributes } from 'react'
-import { FORMAT_META, PLATFORM_META, STATUS_META, gradient } from '../lib'
-import type { Company, Format, Platform, Video, VideoStatus } from '../types'
+import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, ButtonHTMLAttributes } from 'react'
+import { PLATFORM_META, STATUS_META } from '../lib'
+import type { Company, Platform, VideoStatus } from '../types'
 
 export function CompanyMark({ company, size = 28 }: { company: Company; size?: number }) {
   return (
     <span
-      className="inline-flex items-center justify-center rounded-full text-[11px] font-semibold text-white shrink-0"
+      className="inline-flex shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white"
       style={{ width: size, height: size, background: company.color }}
     >
       {company.initials}
@@ -39,20 +39,6 @@ export function PlatformDots({ platforms }: { platforms: Platform[] }) {
   )
 }
 
-export function Thumb({ video, className = '' }: { video: Video; className?: string }) {
-  return (
-    <span
-      className={`relative inline-flex items-end justify-start overflow-hidden rounded-md text-white ${className}`}
-      style={{ background: gradient(video.hue) }}
-    >
-      <span className="absolute inset-0 opacity-25" style={{ backgroundImage: 'radial-gradient(circle at 30% 20%, white, transparent 55%)' }} />
-      <span className="relative px-1.5 py-1 text-[9px] font-semibold uppercase tracking-wider opacity-90">
-        {FORMAT_META[video.format]}
-      </span>
-    </span>
-  )
-}
-
 export function FieldLabel({ children }: { children: string }) {
   return <label className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.14em] text-mute">{children}</label>
 }
@@ -60,15 +46,6 @@ export function FieldLabel({ children }: { children: string }) {
 export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
-      {...props}
-      className={`w-full rounded-lg border border-rule bg-paper-2 px-3 py-2 text-sm text-ink outline-none focus:border-ember ${props.className ?? ''}`}
-    />
-  )
-}
-
-export function TextArea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return (
-    <textarea
       {...props}
       className={`w-full rounded-lg border border-rule bg-paper-2 px-3 py-2 text-sm text-ink outline-none focus:border-ember ${props.className ?? ''}`}
     />
@@ -125,17 +102,4 @@ export function Chip({
       {children}
     </button>
   )
-}
-
-export function Empty({ title, hint }: { title: string; hint: string }) {
-  return (
-    <div className="rounded-2xl border border-dashed border-rule px-6 py-12 text-center">
-      <p className="font-display text-xl text-ink">{title}</p>
-      <p className="mt-1 text-sm text-mute">{hint}</p>
-    </div>
-  )
-}
-
-export function formatLabel(format: Format): string {
-  return FORMAT_META[format]
 }

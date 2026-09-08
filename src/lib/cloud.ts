@@ -52,25 +52,64 @@ export function orgCacheKey(orgId: string): string {
   return `regia-org-state-${orgId}`
 }
 
+export function emptyState(): AppState {
+  return { companies: [], videos: [] }
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : null
+}
+
+function normalizeStatus(value: unknown): AppState['videos'][number]['status'] {
+  return value === 'published' || value === 'done' ? 'done' : 'todo'
+}
+
 export function normalizeState(raw: unknown): AppState {
-  const empty: AppState = {
-    companies: [],
-    videos: [],
-    inbox: [],
-    tasks: [],
-    assets: [],
-    templates: [],
-    ideas: [],
-  }
-  if (!raw || typeof raw !== 'object') return empty
-  const s = raw as Partial<AppState>
-  return {
-    companies: Array.isArray(s.companies) ? s.companies : [],
-    videos: Array.isArray(s.videos) ? s.videos : [],
-    inbox: Array.isArray(s.inbox) ? s.inbox : [],
-    tasks: Array.isArray(s.tasks) ? s.tasks : [],
-    assets: Array.isArray(s.assets) ? s.assets : [],
-    templates: Array.isArray(s.templates) ? s.templates : [],
-    ideas: Array.isArray(s.ideas) ? s.ideas : [],
-  }
+  const empty = emptyState()
+  const s = asRecord(raw)
+  if (!s) return empty
+
+  const companies = (Array.isArray(s.companies) ? s.companies : [])
+    .map((item) => {
+      const c = asRecord(item)
+      if (!c || typeof c.id !== 'string' || typeof c.name !== 'string') return null
+      const name = c.name
+      return {
+        id: c.id,
+        name,
+        color: typeof c.color === 'string' ? c.color : '#d44512',
+        initials:
+          typeof c.initials === 'string' && c.initials
+            ? c.initials
+            : name.slice(0, 2).toUpperCase(),
+      }
+    })
+    .filter((c): c is NonNullable<typeof c> => Boolean(c))
+
+  const videos = (Array.isArray(s.videos) ? s.videos : [])
+    .map((item) => {
+      const v = asRecord(item)
+      if (!v || typeof v.id !== 'string' || typeof v.title !== 'string') return null
+      const format =
+        v.format === 'story' ||
+        v.format === 'post' ||
+        v.format === 'carousel' ||
+        v.format === 'youtube' ||
+        v.format === 'tiktok' ||
+        v.format === 'reel'
+          ? v.format
+          : 'reel'
+      return {
+        id: v.id,
+        companyId: typeof v.companyId === 'string' ? v.companyId : '',
+        title: v.title,
+        platforms: Array.isArray(v.platforms) ? (v.platforms as AppState['videos'][number]['platforms']) : ['instagram'],
+        status: normalizeStatus(v.status),
+        scheduledAt: typeof v.scheduledAt === 'string' ? v.scheduledAt : new Date().toISOString(),
+        format,
+      }
+    })
+    .filter((v): v is NonNullable<typeof v> => Boolean(v))
+
+  return { companies, videos }
 }

@@ -1,37 +1,16 @@
-import {
-  BarChart3,
-  CalendarDays,
-  Clapperboard,
-  FolderOpen,
-  Inbox,
-  LayoutDashboard,
-  Library,
-  PenLine,
-  Sparkles,
-  Building2,
-} from 'lucide-react'
+import { CalendarDays, Building2 } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { useStore } from '../store'
 
 const links = [
-  { to: '/', label: 'Panoramica', icon: LayoutDashboard },
-  { to: '/calendario', label: 'Calendario', icon: CalendarDays },
-  { to: '/video', label: 'Video & pipeline', icon: Clapperboard },
+  { to: '/', label: 'Calendario', icon: CalendarDays },
   { to: '/aziende', label: 'Aziende', icon: Building2 },
-  { to: '/inbox', label: 'Inbox community', icon: Inbox },
-  { to: '/analytics', label: 'Analytics', icon: BarChart3 },
-  { to: '/studio', label: 'Studio copy', icon: PenLine },
-  { to: '/produzione', label: 'Produzione', icon: Sparkles },
-  { to: '/libreria', label: 'Libreria', icon: Library },
-  { to: '/report', label: 'Report clienti', icon: FolderOpen },
 ]
 
 export function Layout() {
-  const { inbox, videos, companies, saveStatus } = useStore()
+  const { companies, saveStatus } = useStore()
   const { org, user, profileName, signOut, selectOrg } = useAuth()
-  const unread = inbox.filter((i) => !i.replied).length
-  const review = videos.filter((v) => v.status === 'review').length
   const initials = (profileName || user?.email || 'SM')
     .split(/[\s@]/)
     .filter(Boolean)
@@ -43,17 +22,13 @@ export function Layout() {
     <div className="app-shell">
       <aside className="hidden h-full flex-col bg-ink text-paper md:flex">
         <div className="px-5 pb-4 pt-6">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-ember-2">Social studio</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-ember-2">Caricamenti</p>
           <h1 className="font-display text-[34px] leading-none text-paper">Regia</h1>
-          <p className="mt-2 text-[13px] leading-snug text-paper/55">
-            Ogni azienda. Ogni video. Ogni giorno.
-          </p>
+          <p className="mt-2 text-[13px] leading-snug text-paper/55">Cosa va pubblicato, e quando.</p>
         </div>
         <nav className="flex-1 space-y-0.5 px-3">
           {links.map((link) => {
             const Icon = link.icon
-            const badge =
-              link.to === '/inbox' ? unread : link.to === '/video' ? review : 0
             return (
               <NavLink
                 key={link.to}
@@ -67,9 +42,6 @@ export function Layout() {
               >
                 <Icon size={16} strokeWidth={1.8} />
                 <span className="flex-1">{link.label}</span>
-                {badge > 0 ? (
-                  <span className="rounded-full bg-ember px-1.5 text-[10px] font-bold text-white">{badge}</span>
-                ) : null}
               </NavLink>
             )
           })}
@@ -79,8 +51,14 @@ export function Layout() {
             {org?.name} · {companies.length} aziende
           </p>
           <p className="mt-1 text-[11px] text-paper/40">
-            {saveStatus === 'saving' ? 'Salvataggio…' : saveStatus === 'saved' ? 'Salvato nel cloud' : saveStatus === 'error' ? 'Errore di salvataggio' : 'Cloud'}
-            {org ? ` · codice ${org.invite_code}` : ''}
+            {saveStatus === 'saving'
+              ? 'Salvataggio…'
+              : saveStatus === 'saved'
+                ? 'Salvato'
+                : saveStatus === 'error'
+                  ? 'Errore di salvataggio'
+                  : 'Cloud'}
+            {org ? ` · ${org.invite_code}` : ''}
           </p>
           <div className="mt-2 flex items-center gap-3">
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-ember text-sm font-semibold text-white">
@@ -106,11 +84,7 @@ export function Layout() {
             >
               Copia invito
             </button>
-            <button
-              type="button"
-              className="text-[11px] font-semibold text-paper/55 hover:text-paper"
-              onClick={() => void signOut()}
-            >
+            <button type="button" className="text-[11px] font-semibold text-paper/55 hover:text-paper" onClick={() => void signOut()}>
               Esci
             </button>
           </div>

@@ -1,18 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useAuth } from './auth'
-import { normalizeState, orgCacheKey } from './lib/cloud'
-import { emptyState } from './seed'
-import type {
-  AppState,
-  Asset,
-  CaptionTemplate,
-  Company,
-  Idea,
-  InboxItem,
-  Task,
-  TaskColumn,
-  Video,
-} from './types'
+import { emptyState, normalizeState, orgCacheKey } from './lib/cloud'
+import type { AppState, Company, Video } from './types'
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 
@@ -24,15 +13,6 @@ type Store = AppState & {
   addCompany: (company: Company) => void
   updateCompany: (id: string, patch: Partial<Company>) => void
   deleteCompany: (id: string) => void
-  addInbox: (item: InboxItem) => void
-  replyInbox: (id: string, reply: string) => void
-  addTask: (task: Task) => void
-  moveTask: (id: string, column: TaskColumn) => void
-  deleteTask: (id: string) => void
-  addAsset: (asset: Asset) => void
-  addTemplate: (template: CaptionTemplate) => void
-  addIdea: (idea: Idea) => void
-  deleteIdea: (id: string) => void
 }
 
 const StoreContext = createContext<Store | null>(null)
@@ -117,24 +97,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           companies: state.companies.filter((c) => c.id !== id),
           videos: state.videos.filter((v) => v.companyId !== id),
         }),
-      addInbox: (item) => commit({ ...state, inbox: [item, ...state.inbox] }),
-      replyInbox: (id, reply) =>
-        commit({
-          ...state,
-          inbox: state.inbox.map((i) => (i.id === id ? { ...i, replied: true, reply } : i)),
-        }),
-      addTask: (task) => commit({ ...state, tasks: [...state.tasks, task] }),
-      moveTask: (id, column) =>
-        commit({
-          ...state,
-          tasks: state.tasks.map((t) => (t.id === id ? { ...t, column } : t)),
-        }),
-      deleteTask: (id) => commit({ ...state, tasks: state.tasks.filter((t) => t.id !== id) }),
-      addAsset: (asset) => commit({ ...state, assets: [...state.assets, asset] }),
-      addTemplate: (template) =>
-        commit({ ...state, templates: [...state.templates, template] }),
-      addIdea: (idea) => commit({ ...state, ideas: [...state.ideas, idea] }),
-      deleteIdea: (id) => commit({ ...state, ideas: state.ideas.filter((i) => i.id !== id) }),
     }
   }, [state, saveStatus, client, orgId])
 
@@ -145,9 +107,4 @@ export function useStore(): Store {
   const ctx = useContext(StoreContext)
   if (!ctx) throw new Error('useStore must be used within StoreProvider')
   return ctx
-}
-
-export function useCompany(id: string): Company | undefined {
-  const { companies } = useStore()
-  return companies.find((c) => c.id === id)
 }

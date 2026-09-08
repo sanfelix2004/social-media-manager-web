@@ -1,6 +1,6 @@
 # Regia
 
-App per social media manager: calendario, pipeline video, aziende, inbox, analytics e report.
+App per tenere traccia dei caricamenti social: calendario video / post / storie e elenco aziende.
 
 I dati si salvano nel cloud **per organizzazione**. Ogni persona accede col proprio account e condivide il workspace del team.
 

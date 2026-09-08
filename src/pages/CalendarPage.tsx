@@ -36,7 +36,6 @@ function atTen(day: Date) {
 export function CalendarPage() {
   const { videos, companies, updateVideo } = useStore()
   const [cursor, setCursor] = useState(() => new Date())
-  const [companyId, setCompanyId] = useState<string>('all')
   const [status, setStatus] = useState<VideoStatus | 'all'>('all')
   const [kindFilter, setKindFilter] = useState<ContentKind | 'all'>('all')
   const [editing, setEditing] = useState<Video | null>(null)
@@ -46,12 +45,11 @@ export function CalendarPage() {
 
   const filtered = useMemo(() => {
     return videos.filter((v) => {
-      if (companyId !== 'all' && v.companyId !== companyId) return false
       if (status !== 'all' && v.status !== status) return false
       if (kindFilter !== 'all' && contentKind(v.format) !== kindFilter) return false
       return true
     })
-  }, [videos, companyId, status, kindFilter])
+  }, [videos, status, kindFilter])
 
   const monthDays = useMemo(() => {
     const start = weekStart(startOfMonth(cursor))
@@ -133,15 +131,6 @@ export function CalendarPage() {
         <Chip active={status === 'done'} onClick={() => setStatus('done')}>
           Caricati
         </Chip>
-        <span className="mx-1 h-4 w-px bg-rule" />
-        <Chip active={companyId === 'all'} onClick={() => setCompanyId('all')}>
-          Tutte
-        </Chip>
-        {companies.map((c) => (
-          <Chip key={c.id} color={c.color} active={companyId === c.id} onClick={() => setCompanyId(c.id)}>
-            {c.name}
-          </Chip>
-        ))}
         <p className="ml-auto text-xs text-mute">{todoCount} da fare</p>
       </div>
 

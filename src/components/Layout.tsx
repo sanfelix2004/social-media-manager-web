@@ -1,22 +1,12 @@
-import { CalendarDays, Building2 } from 'lucide-react'
+import { CalendarDays } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { useStore } from '../store'
-
-const links = [
-  { to: '/', label: 'Calendario', icon: CalendarDays },
-  { to: '/aziende', label: 'Aziende', icon: Building2 },
-]
+import { CompanyMark } from './ui'
 
 export function Layout() {
-  const { companies, saveStatus } = useStore()
-  const { user, signOut } = useAuth()
-  const initials = (user?.name || user?.email || 'SM')
-    .split(/[\s@]/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase())
-    .join('') || 'SM'
+  const { saveStatus } = useStore()
+  const { company, signOut } = useAuth()
 
   return (
     <div className="app-shell">
@@ -27,64 +17,56 @@ export function Layout() {
           <p className="mt-2 text-[13px] leading-snug text-paper/55">Cosa va pubblicato, e quando.</p>
         </div>
         <nav className="flex-1 space-y-0.5 px-3">
-          {links.map((link) => {
-            const Icon = link.icon
-            return (
-              <NavLink
-                key={link.to}
-                to={link.to}
-                end={link.to === '/'}
-                className={({ isActive }) =>
-                  `flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13.5px] font-medium transition ${
-                    isActive ? 'bg-paper/10 text-paper' : 'text-paper/60 hover:bg-paper/5 hover:text-paper'
-                  }`
-                }
-              >
-                <Icon size={16} strokeWidth={1.8} />
-                <span className="flex-1">{link.label}</span>
-              </NavLink>
-            )
-          })}
+          <NavLink
+            to="/"
+            end
+            className={({ isActive }) =>
+              `flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13.5px] font-medium transition ${
+                isActive ? 'bg-paper/10 text-paper' : 'text-paper/60 hover:bg-paper/5 hover:text-paper'
+              }`
+            }
+          >
+            <CalendarDays size={16} strokeWidth={1.8} />
+            Calendario
+          </NavLink>
         </nav>
         <div className="border-t border-white/10 px-5 py-4">
           <p className="text-[11px] uppercase tracking-widest text-paper/40">
-            {companies.length} aziende · {saveStatus === 'saved' ? 'Salvato' : 'Pronto'}
+            {saveStatus === 'saved' ? 'Salvato' : 'Pronto'}
           </p>
-          <div className="mt-2 flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-ember text-sm font-semibold text-white">
-              {initials}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold">{user?.name}</p>
-              <p className="truncate text-[12px] text-paper/50">{user?.email}</p>
+          {company ? (
+            <div className="mt-2 flex items-center gap-3">
+              <CompanyMark company={company} size={36} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold">{company.name}</p>
+                <p className="truncate text-[12px] text-paper/50">Azienda attiva</p>
+              </div>
             </div>
-          </div>
+          ) : null}
           <button
             type="button"
             className="mt-3 text-[11px] font-semibold text-paper/55 hover:text-paper"
             onClick={() => signOut()}
           >
-            Esci
+            Cambia azienda
           </button>
         </div>
       </aside>
       <div className="flex min-h-0 min-w-0 flex-col bg-paper">
         <div className="flex items-center gap-1 overflow-x-auto border-b border-rule px-2 py-2 md:hidden">
-          {links.map((link) => (
-            <NavLink
-              key={link.to}
-              to={link.to}
-              end={link.to === '/'}
-              className={({ isActive }) =>
-                `whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ${
-                  isActive ? 'bg-ink text-paper' : 'bg-paper-2 text-ink-soft'
-                }`
-              }
-            >
-              {link.label}
-            </NavLink>
-          ))}
-          <button type="button" className="ml-auto px-3 py-1 text-xs font-semibold text-mute" onClick={() => signOut()}>
+          <NavLink
+            to="/"
+            end
+            className={({ isActive }) =>
+              `whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ${
+                isActive ? 'bg-ink text-paper' : 'bg-paper-2 text-ink-soft'
+              }`
+            }
+          >
+            Calendario
+          </NavLink>
+          <span className="ml-auto truncate px-2 text-xs font-semibold">{company?.name}</span>
+          <button type="button" className="px-3 py-1 text-xs font-semibold text-mute" onClick={() => signOut()}>
             Esci
           </button>
         </div>

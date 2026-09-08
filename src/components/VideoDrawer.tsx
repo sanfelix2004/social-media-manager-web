@@ -1,7 +1,6 @@
 import { format, parseISO } from 'date-fns'
 import { X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 import {
   KIND_CREATE_LABEL,
   KIND_META,
@@ -14,7 +13,7 @@ import {
 } from '../lib'
 import { useStore } from '../store'
 import type { Format, Platform, Video } from '../types'
-import { FieldLabel, GhostButton, PrimaryButton, Select, TextInput } from './ui'
+import { FieldLabel, GhostButton, PrimaryButton, TextInput } from './ui'
 
 const ALL_PLATFORMS: Platform[] = ['instagram', 'tiktok', 'youtube', 'facebook', 'linkedin', 'x']
 
@@ -59,29 +58,6 @@ export function VideoDrawer({ video, createOn, createKind = 'video', onClose }: 
   }, [initial])
 
   if (!open || !draft) return null
-
-  if (!video && companies.length === 0) {
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40" onClick={onClose}>
-        <div className="max-w-sm rounded-2xl bg-paper-2 p-6 text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
-          <p className="font-display text-2xl">Prima un’azienda</p>
-          <p className="mt-2 text-sm text-mute">Aggiungi un’azienda, poi programma i caricamenti.</p>
-          <div className="mt-4 flex justify-center gap-2">
-            <GhostButton type="button" onClick={onClose}>
-              Chiudi
-            </GhostButton>
-            <Link
-              to="/aziende"
-              className="inline-flex items-center rounded-full bg-ember px-4 py-2 text-sm font-semibold text-white"
-              onClick={onClose}
-            >
-              Vai alle aziende
-            </Link>
-          </div>
-        </div>
-      </div>
-    )
-  }
 
   function patch<K extends keyof Video>(key: K, value: Video[K]) {
     setDraft((d) => (d ? { ...d, [key]: value } : d))
@@ -153,16 +129,6 @@ export function VideoDrawer({ video, createOn, createKind = 'video', onClose }: 
                 )
               })}
             </div>
-          </div>
-          <div>
-            <FieldLabel>Azienda</FieldLabel>
-            <Select value={draft.companyId} onChange={(e) => patch('companyId', e.target.value)}>
-              {companies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
           </div>
           <div>
             <FieldLabel>Data e ora</FieldLabel>

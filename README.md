@@ -2,11 +2,9 @@
 
 App semplice per tenere traccia dei caricamenti social.
 
-- Login con email e password
-- Calendario video / post / storie
-- Elenco aziende
-
-I dati restano sul browser, legati al tuo account.
+1. Scegli l’azienda
+2. Inserisci la password
+3. Usa il calendario (video / post / storie)
 
 **Sito:** [https://sanfelix2004.github.io/social-media-manager-web/](https://sanfelix2004.github.io/social-media-manager-web/)
 

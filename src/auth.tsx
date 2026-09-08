@@ -1,100 +1,100 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
+import { COMPANY_COLORS, initialsFrom, uid } from './lib'
+import type { Company } from './types'
 
-const USERS_KEY = 'regia-accounts'
+const COMPANIES_KEY = 'regia-companies'
 const SESSION_KEY = 'regia-session'
 
-export type AuthUser = {
-  email: string
-  name: string
-}
+export type SessionCompany = Company
 
-type Account = AuthUser & { passwordHash: string }
+type StoredCompany = Company & { passwordHash: string }
 
 type AuthCtx = {
-  user: AuthUser | null
-  error: string | null
-  signIn: (email: string, password: string) => Promise<void>
-  signUp: (name: string, email: string, password: string) => Promise<void>
+  company: SessionCompany | null
+  companies: SessionCompany[]
+  createCompany: (name: string, password: string, color: string) => Promise<void>
+  signIn: (companyId: string, password: string) => Promise<void>
   signOut: () => void
 }
 
 const AuthContext = createContext<AuthCtx | null>(null)
 
-function readAccounts(): Account[] {
+function strip(account: StoredCompany): SessionCompany {
+  return { id: account.id, name: account.name, color: account.color, initials: account.initials }
+}
+
+function readStored(): StoredCompany[] {
   try {
-    const raw = localStorage.getItem(USERS_KEY)
+    const raw = localStorage.getItem(COMPANIES_KEY)
     if (!raw) return []
-    const parsed = JSON.parse(raw) as Account[]
+    const parsed = JSON.parse(raw) as StoredCompany[]
     return Array.isArray(parsed) ? parsed : []
   } catch {
     return []
   }
 }
 
-function writeAccounts(accounts: Account[]) {
-  localStorage.setItem(USERS_KEY, JSON.stringify(accounts))
+function writeStored(accounts: StoredCompany[]) {
+  localStorage.setItem(COMPANIES_KEY, JSON.stringify(accounts))
 }
 
-function readSession(): AuthUser | null {
-  try {
-    const email = localStorage.getItem(SESSION_KEY)
-    if (!email) return null
-    const account = readAccounts().find((a) => a.email === email)
-    return account ? { email: account.email, name: account.name } : null
-  } catch {
-    return null
-  }
+function publicList(accounts: StoredCompany[]): SessionCompany[] {
+  return accounts.map(strip)
 }
 
-async function hashPassword(email: string, password: string): Promise<string> {
-  const data = new TextEncoder().encode(`${email.trim().toLowerCase()}:${password}`)
+function readSession(accounts: StoredCompany[]): SessionCompany | null {
+  const id = localStorage.getItem(SESSION_KEY)
+  if (!id) return null
+  const found = accounts.find((a) => a.id === id)
+  return found ? strip(found) : null
+}
+
+async function hashPassword(companyId: string, password: string): Promise<string> {
+  const data = new TextEncoder().encode(`${companyId}:${password}`)
   const buf = await crypto.subtle.digest('SHA-256', data)
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase()
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(() => readSession())
-  const [error, setError] = useState<string | null>(null)
+  const [stored, setStored] = useState<StoredCompany[]>(() => readStored())
+  const [company, setCompany] = useState<SessionCompany | null>(() => readSession(readStored()))
 
   const value = useMemo<AuthCtx>(() => {
     return {
-      user,
-      error,
-      signIn: async (email, password) => {
-        setError(null)
-        const key = normalizeEmail(email)
-        const account = readAccounts().find((a) => a.email === key)
-        if (!account) throw new Error('Account non trovato. Crea un account.')
-        const hash = await hashPassword(key, password)
-        if (hash !== account.passwordHash) throw new Error('Password non corretta')
-        localStorage.setItem(SESSION_KEY, key)
-        setUser({ email: account.email, name: account.name })
+      company,
+      companies: publicList(stored),
+      createCompany: async (name, password, color) => {
+        const trimmed = name.trim()
+        if (!trimmed) throw new Error('Inserisci il nome dell’azienda')
+        if (password.length < 4) throw new Error('La password deve avere almeno 4 caratteri')
+        const id = uid()
+        const account: StoredCompany = {
+          id,
+          name: trimmed,
+          color: color || COMPANY_COLORS[0],
+          initials: initialsFrom(trimmed),
+          passwordHash: await hashPassword(id, password),
+        }
+        const next = [...stored, account]
+        writeStored(next)
+        setStored(next)
+        localStorage.setItem(SESSION_KEY, id)
+        setCompany(strip(account))
       },
-      signUp: async (name, email, password) => {
-        setError(null)
-        const key = normalizeEmail(email)
-        const trimmedName = name.trim()
-        if (!trimmedName) throw new Error('Inserisci il nome')
-        if (password.length < 6) throw new Error('La password deve avere almeno 6 caratteri')
-        const accounts = readAccounts()
-        if (accounts.some((a) => a.email === key)) throw new Error('Questa email è già registrata. Accedi.')
-        const passwordHash = await hashPassword(key, password)
-        const account: Account = { email: key, name: trimmedName, passwordHash }
-        writeAccounts([...accounts, account])
-        localStorage.setItem(SESSION_KEY, key)
-        setUser({ email: key, name: trimmedName })
+      signIn: async (companyId, password) => {
+        const account = stored.find((a) => a.id === companyId)
+        if (!account) throw new Error('Azienda non trovata')
+        const hash = await hashPassword(companyId, password)
+        if (hash !== account.passwordHash) throw new Error('Password non corretta')
+        localStorage.setItem(SESSION_KEY, companyId)
+        setCompany(strip(account))
       },
       signOut: () => {
         localStorage.removeItem(SESSION_KEY)
-        setUser(null)
-        setError(null)
+        setCompany(null)
       },
     }
-  }, [user, error])
+  }, [company, stored])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

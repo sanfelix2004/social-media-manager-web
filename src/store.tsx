@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useAuth } from './auth'
-import { emptyState, normalizeState, userStateKey } from './persist'
-import type { AppState, Company, Video } from './types'
+import { emptyState, normalizeState, companyStateKey } from './persist'
+import type { AppState, Video } from './types'
 
 type SaveStatus = 'idle' | 'saving' | 'saved'
 
@@ -10,69 +10,55 @@ type Store = AppState & {
   addVideo: (video: Video) => void
   updateVideo: (id: string, patch: Partial<Video>) => void
   deleteVideo: (id: string) => void
-  addCompany: (company: Company) => void
-  updateCompany: (id: string, patch: Partial<Company>) => void
-  deleteCompany: (id: string) => void
 }
 
 const StoreContext = createContext<Store | null>(null)
 
-function loadState(email: string): AppState {
+function loadVideos(companyId: string): Video[] {
   try {
-    const raw = localStorage.getItem(userStateKey(email))
-    if (!raw) return emptyState()
-    return normalizeState(JSON.parse(raw))
+    const raw = localStorage.getItem(companyStateKey(companyId))
+    if (!raw) return []
+    return normalizeState(JSON.parse(raw)).videos.filter((v) => v.companyId === companyId || !v.companyId)
   } catch {
-    return emptyState()
+    return []
   }
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth()
-  const [state, setState] = useState<AppState>(emptyState)
+  const { company } = useAuth()
+  const [videos, setVideos] = useState<Video[]>([])
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
 
   useEffect(() => {
-    if (!user) {
-      setState(emptyState())
+    if (!company) {
+      setVideos([])
       setSaveStatus('idle')
       return
     }
-    setState(loadState(user.email))
-  }, [user])
+    setVideos(loadVideos(company.id).map((v) => ({ ...v, companyId: company.id })))
+  }, [company])
 
-  function commit(next: AppState) {
-    setState(next)
-    if (!user) return
-    localStorage.setItem(userStateKey(user.email), JSON.stringify(next))
+  function commit(nextVideos: Video[]) {
+    setVideos(nextVideos)
+    if (!company) return
+    localStorage.setItem(
+      companyStateKey(company.id),
+      JSON.stringify({ companies: [company], videos: nextVideos }),
+    )
     setSaveStatus('saved')
   }
 
   const value = useMemo<Store>(() => {
     return {
-      ...state,
+      companies: company ? [company] : [],
+      videos,
       saveStatus,
-      addVideo: (video) => commit({ ...state, videos: [...state.videos, video] }),
+      addVideo: (video) => commit([...videos, { ...video, companyId: company?.id ?? video.companyId }]),
       updateVideo: (id, patch) =>
-        commit({
-          ...state,
-          videos: state.videos.map((v) => (v.id === id ? { ...v, ...patch } : v)),
-        }),
-      deleteVideo: (id) => commit({ ...state, videos: state.videos.filter((v) => v.id !== id) }),
-      addCompany: (company) => commit({ ...state, companies: [...state.companies, company] }),
-      updateCompany: (id, patch) =>
-        commit({
-          ...state,
-          companies: state.companies.map((c) => (c.id === id ? { ...c, ...patch } : c)),
-        }),
-      deleteCompany: (id) =>
-        commit({
-          ...state,
-          companies: state.companies.filter((c) => c.id !== id),
-          videos: state.videos.filter((v) => v.companyId !== id),
-        }),
+        commit(videos.map((v) => (v.id === id ? { ...v, ...patch, companyId: company?.id ?? v.companyId } : v))),
+      deleteVideo: (id) => commit(videos.filter((v) => v.id !== id)),
     }
-  }, [state, saveStatus, user])
+  }, [videos, saveStatus, company])
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

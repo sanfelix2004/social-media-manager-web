@@ -4,8 +4,8 @@ export function emptyState(): AppState {
   return { companies: [], videos: [] }
 }
 
-export function userStateKey(email: string): string {
-  return `regia-state-${email.trim().toLowerCase()}`
+export function companyStateKey(companyId: string): string {
+  return `regia-state-${companyId}`
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {

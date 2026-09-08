@@ -10,8 +10,8 @@ const links = [
 
 export function Layout() {
   const { companies, saveStatus } = useStore()
-  const { org, user, profileName, signOut, selectOrg } = useAuth()
-  const initials = (profileName || user?.email || 'SM')
+  const { user, signOut } = useAuth()
+  const initials = (user?.name || user?.email || 'SM')
     .split(/[\s@]/)
     .filter(Boolean)
     .slice(0, 2)
@@ -48,50 +48,28 @@ export function Layout() {
         </nav>
         <div className="border-t border-white/10 px-5 py-4">
           <p className="text-[11px] uppercase tracking-widest text-paper/40">
-            {org?.name} · {companies.length} aziende
-          </p>
-          <p className="mt-1 text-[11px] text-paper/40">
-            {saveStatus === 'saving'
-              ? 'Salvataggio…'
-              : saveStatus === 'saved'
-                ? 'Salvato'
-                : saveStatus === 'error'
-                  ? 'Errore di salvataggio'
-                  : 'Cloud'}
-            {org ? ` · ${org.invite_code}` : ''}
+            {companies.length} aziende · {saveStatus === 'saved' ? 'Salvato' : 'Pronto'}
           </p>
           <div className="mt-2 flex items-center gap-3">
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-ember text-sm font-semibold text-white">
               {initials}
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold">{profileName || user?.email}</p>
+              <p className="truncate text-sm font-semibold">{user?.name}</p>
               <p className="truncate text-[12px] text-paper/50">{user?.email}</p>
             </div>
           </div>
-          <div className="mt-3 flex gap-2">
-            <button
-              type="button"
-              className="text-[11px] font-semibold text-paper/55 hover:text-paper"
-              onClick={() => selectOrg(null)}
-            >
-              Cambia org
-            </button>
-            <button
-              type="button"
-              className="text-[11px] font-semibold text-paper/55 hover:text-paper"
-              onClick={() => void navigator.clipboard.writeText(org?.invite_code ?? '')}
-            >
-              Copia invito
-            </button>
-            <button type="button" className="text-[11px] font-semibold text-paper/55 hover:text-paper" onClick={() => void signOut()}>
-              Esci
-            </button>
-          </div>
+          <button
+            type="button"
+            className="mt-3 text-[11px] font-semibold text-paper/55 hover:text-paper"
+            onClick={() => signOut()}
+          >
+            Esci
+          </button>
         </div>
       </aside>
       <div className="flex min-h-0 min-w-0 flex-col bg-paper">
-        <div className="flex gap-1 overflow-x-auto border-b border-rule px-2 py-2 md:hidden">
+        <div className="flex items-center gap-1 overflow-x-auto border-b border-rule px-2 py-2 md:hidden">
           {links.map((link) => (
             <NavLink
               key={link.to}
@@ -106,6 +84,9 @@ export function Layout() {
               {link.label}
             </NavLink>
           ))}
+          <button type="button" className="ml-auto px-3 py-1 text-xs font-semibold text-mute" onClick={() => signOut()}>
+            Esci
+          </button>
         </div>
         <div className="flex min-h-0 flex-1 flex-col">
           <Outlet />

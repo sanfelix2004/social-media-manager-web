@@ -1,9 +1,9 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useAuth } from './auth'
-import { emptyState, normalizeState, orgCacheKey } from './lib/cloud'
+import { emptyState, normalizeState, userStateKey } from './persist'
 import type { AppState, Company, Video } from './types'
 
-type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
+type SaveStatus = 'idle' | 'saving' | 'saved'
 
 type Store = AppState & {
   saveStatus: SaveStatus
@@ -17,61 +17,35 @@ type Store = AppState & {
 
 const StoreContext = createContext<Store | null>(null)
 
+function loadState(email: string): AppState {
+  try {
+    const raw = localStorage.getItem(userStateKey(email))
+    if (!raw) return emptyState()
+    return normalizeState(JSON.parse(raw))
+  } catch {
+    return emptyState()
+  }
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const { client, org } = useAuth()
+  const { user } = useAuth()
   const [state, setState] = useState<AppState>(emptyState)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
-  const timer = useRef<number | null>(null)
-  const orgId = org?.id ?? null
 
   useEffect(() => {
-    if (!client || !orgId) {
+    if (!user) {
       setState(emptyState())
+      setSaveStatus('idle')
       return
     }
-    const cached = localStorage.getItem(orgCacheKey(orgId))
-    if (cached) {
-      try {
-        setState(normalizeState(JSON.parse(cached)))
-      } catch {
-        setState(emptyState())
-      }
-    } else {
-      setState(emptyState())
-    }
-    let alive = true
-    void client
-      .from('organizations')
-      .select('state')
-      .eq('id', orgId)
-      .single()
-      .then(({ data, error }) => {
-        if (!alive || error || !data) return
-        const next = normalizeState(data.state)
-        setState(next)
-        localStorage.setItem(orgCacheKey(orgId), JSON.stringify(next))
-      })
-    return () => {
-      alive = false
-    }
-  }, [client, orgId])
+    setState(loadState(user.email))
+  }, [user])
 
   function commit(next: AppState) {
     setState(next)
-    if (!client || !orgId) return
-    localStorage.setItem(orgCacheKey(orgId), JSON.stringify(next))
-    if (timer.current) window.clearTimeout(timer.current)
-    setSaveStatus('saving')
-    const id = orgId
-    timer.current = window.setTimeout(() => {
-      void client
-        .from('organizations')
-        .update({ state: next, updated_at: new Date().toISOString() })
-        .eq('id', id)
-        .then(({ error }) => {
-          setSaveStatus(error ? 'error' : 'saved')
-        })
-    }, 450)
+    if (!user) return
+    localStorage.setItem(userStateKey(user.email), JSON.stringify(next))
+    setSaveStatus('saved')
   }
 
   const value = useMemo<Store>(() => {
@@ -98,7 +72,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           videos: state.videos.filter((v) => v.companyId !== id),
         }),
     }
-  }, [state, saveStatus, client, orgId])
+  }, [state, saveStatus, user])
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

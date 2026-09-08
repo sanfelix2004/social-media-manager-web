@@ -21,15 +21,8 @@ export default function App() {
 }
 
 function Gate() {
-  const { loading, configured, user, org } = useAuth()
-  if (loading) {
-    return (
-      <div className="flex min-h-full items-center justify-center bg-ink text-paper">
-        <p className="font-display text-3xl">Regia</p>
-      </div>
-    )
-  }
-  if (!configured || !user || !org) return <AuthPage />
+  const { user } = useAuth()
+  if (!user) return <AuthPage />
   return (
     <Routes>
       <Route element={<Layout />}>

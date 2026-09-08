@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { COMPANY_COLORS, initialsFrom, uid } from './lib'
-import { migrateStorage, wipeRegiaStorage } from './persist'
+import { migrateStorage, wipeRegiaStorage, markStorageVersion } from './persist'
 import type { Company } from './types'
 
 const COMPANIES_KEY = 'regia-companies'
@@ -100,7 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       resetAll: () => {
         wipeRegiaStorage()
-        localStorage.setItem('regia-storage-version', '3')
+        markStorageVersion()
         setStored([])
         setCompany(null)
       },

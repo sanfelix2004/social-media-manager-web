@@ -1,7 +1,10 @@
-import type { AppState } from './types'
+import type { AppState, Format, Platform, Video } from './types'
 
-const STORAGE_VERSION = '3'
+export const STORAGE_VERSION = '4'
 const VERSION_KEY = 'regia-storage-version'
+
+const FORMATS: Format[] = ['reel', 'story', 'carousel', 'youtube', 'tiktok', 'post']
+const PLATFORMS: Platform[] = ['instagram', 'tiktok', 'youtube', 'facebook', 'linkedin', 'x']
 
 export function wipeRegiaStorage() {
   const keys: string[] = []
@@ -12,10 +15,14 @@ export function wipeRegiaStorage() {
   for (const key of keys) localStorage.removeItem(key)
 }
 
+export function markStorageVersion() {
+  localStorage.setItem(VERSION_KEY, STORAGE_VERSION)
+}
+
 export function migrateStorage() {
   if (localStorage.getItem(VERSION_KEY) === STORAGE_VERSION) return
   wipeRegiaStorage()
-  localStorage.setItem(VERSION_KEY, STORAGE_VERSION)
+  markStorageVersion()
 }
 
 export function emptyState(): AppState {
@@ -32,6 +39,16 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 
 function normalizeStatus(value: unknown): AppState['videos'][number]['status'] {
   return value === 'published' || value === 'done' ? 'done' : 'todo'
+}
+
+function asFormat(value: unknown): Format {
+  return typeof value === 'string' && FORMATS.includes(value as Format) ? (value as Format) : 'reel'
+}
+
+function asPlatforms(value: unknown): Platform[] {
+  if (!Array.isArray(value)) return ['instagram']
+  const list = value.filter((p): p is Platform => typeof p === 'string' && PLATFORMS.includes(p as Platform))
+  return list.length > 0 ? list : ['instagram']
 }
 
 export function normalizeState(raw: unknown): AppState {
@@ -56,30 +73,22 @@ export function normalizeState(raw: unknown): AppState {
     })
     .filter((c): c is NonNullable<typeof c> => Boolean(c))
 
-  const videos = (Array.isArray(s.videos) ? s.videos : [])
+  const videos: Video[] = (Array.isArray(s.videos) ? s.videos : [])
     .map((item) => {
       const v = asRecord(item)
       if (!v || typeof v.id !== 'string' || typeof v.title !== 'string') return null
-      const format =
-        v.format === 'story' ||
-        v.format === 'post' ||
-        v.format === 'carousel' ||
-        v.format === 'youtube' ||
-        v.format === 'tiktok' ||
-        v.format === 'reel'
-          ? v.format
-          : 'reel'
-      return {
+      const video: Video = {
         id: v.id,
         companyId: typeof v.companyId === 'string' ? v.companyId : '',
         title: v.title,
-        platforms: Array.isArray(v.platforms) ? (v.platforms as AppState['videos'][number]['platforms']) : ['instagram'],
+        platforms: asPlatforms(v.platforms),
         status: normalizeStatus(v.status),
         scheduledAt: typeof v.scheduledAt === 'string' ? v.scheduledAt : new Date().toISOString(),
-        format,
+        format: asFormat(v.format),
       }
+      return video
     })
-    .filter((v): v is NonNullable<typeof v> => Boolean(v))
+    .filter((v): v is Video => Boolean(v))
 
   return { companies, videos }
 }

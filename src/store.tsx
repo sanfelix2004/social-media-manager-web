@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useAuth } from './auth'
-import { emptyState, normalizeState, companyStateKey } from './persist'
+import { normalizeState, companyStateKey } from './persist'
 import type { AppState, Video } from './types'
 
 type SaveStatus = 'idle' | 'saving' | 'saved'

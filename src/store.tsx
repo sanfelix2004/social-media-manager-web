@@ -53,9 +53,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       companies: company ? [company] : [],
       videos,
       saveStatus,
-      addVideo: (video) => commit([...videos, { ...video, companyId: company?.id ?? video.companyId }]),
+      addVideo: (video) =>
+        commit([...videos, { ...video, companyId: company?.id ?? video.companyId, reminderSent: false }]),
       updateVideo: (id, patch) =>
-        commit(videos.map((v) => (v.id === id ? { ...v, ...patch, companyId: company?.id ?? v.companyId } : v))),
+        commit(
+          videos.map((v) => {
+            if (v.id !== id) return v
+            const next = { ...v, ...patch, companyId: company?.id ?? v.companyId }
+            if (patch.scheduledAt && patch.scheduledAt !== v.scheduledAt) next.reminderSent = false
+            return next
+          }),
+        ),
       deleteVideo: (id) => commit(videos.filter((v) => v.id !== id)),
     }
   }, [videos, saveStatus, company])

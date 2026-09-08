@@ -32,6 +32,7 @@ function empty(companyId: string, when: Date, format: Format): Video {
     status: 'todo',
     scheduledAt: when.toISOString(),
     format,
+    reminderSent: false,
   }
 }
 

@@ -25,6 +25,7 @@ export type Video = {
   status: VideoStatus
   scheduledAt: string
   format: Format
+  reminderSent?: boolean
 }
 
 export type AppState = {

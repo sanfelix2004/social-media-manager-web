@@ -3,6 +3,7 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { useStore } from '../store'
 import { CompanyMark } from './ui'
+import { ReminderWatcher } from './ReminderWatcher'
 
 export function Layout() {
   const { saveStatus } = useStore()
@@ -71,6 +72,7 @@ export function Layout() {
           </button>
         </div>
         <div className="flex min-h-0 flex-1 flex-col">
+          <ReminderWatcher />
           <Outlet />
         </div>
       </div>

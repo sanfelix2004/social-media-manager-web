@@ -85,6 +85,7 @@ export function normalizeState(raw: unknown): AppState {
         status: normalizeStatus(v.status),
         scheduledAt: typeof v.scheduledAt === 'string' ? v.scheduledAt : new Date().toISOString(),
         format: asFormat(v.format),
+        reminderSent: v.reminderSent === true,
       }
       return video
     })

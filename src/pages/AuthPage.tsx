@@ -8,7 +8,7 @@ type Step = 'choose' | 'person' | 'company' | 'create-company'
 type PersonMode = 'register' | 'login'
 
 export function AuthPage() {
-  const { person, companies, registerPerson, signInPerson, createCompany, joinCompany, resetAll, signOut } =
+  const { person, companies, registerPerson, signInPerson, createCompany, joinCompany, signOut } =
     useAuth()
   const [step, setStep] = useState<Step>(person ? 'company' : 'choose')
   const [role, setRole] = useState<UserRole | null>(person?.role ?? null)
@@ -129,18 +129,6 @@ export function AuthPage() {
               onClick={startCreateCompany}
             />
           </div>
-          <ResetLink
-            onClick={() => {
-              resetAll()
-              setStep('choose')
-              setRole(null)
-              setPersonName('')
-              setCompanyName('')
-              setCompanyId('')
-              setCreatingCompany(true)
-              resetForm()
-            }}
-          />
         </>
       ) : null}
 
@@ -368,14 +356,6 @@ function ChoiceCard({
         <span className="block font-semibold text-paper">{title}</span>
         <span className="mt-1 block text-sm text-paper/55">{hint}</span>
       </span>
-    </button>
-  )
-}
-
-function ResetLink({ onClick }: { onClick: () => void }) {
-  return (
-    <button type="button" className="mt-6 text-sm text-paper/40 hover:text-paper" onClick={onClick}>
-      Pulisci tutto e ricomincia
     </button>
   )
 }

@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { COMPANY_COLORS, initialsFrom, uid } from './lib'
-import { migrateStorage, wipeRegiaStorage, markStorageVersion } from './persist'
+import { migrateStorage } from './persist'
 import type { Company, Person, UserRole } from './types'
 
 const COMPANIES_KEY = 'regia-companies'
@@ -28,7 +28,6 @@ type AuthCtx = {
   joinCompany: (companyId: string, password: string) => Promise<void>
   leaveCompany: () => void
   signOut: () => void
-  resetAll: () => void
 }
 
 const AuthContext = createContext<AuthCtx | null>(null)
@@ -229,13 +228,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       signOut: () => {
         setLiveSession(null, null)
-      },
-      resetAll: () => {
-        wipeRegiaStorage()
-        markStorageVersion()
-        setStoredCompanies([])
-        setStoredPeople([])
-        setSession({ personId: null, companyId: null })
       },
     }
   }, [company, person, storedCompanies, storedPeople])

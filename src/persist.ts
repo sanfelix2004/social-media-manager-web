@@ -1,6 +1,6 @@
 import type { AppState, Format, Platform, Video } from './types'
 
-export const STORAGE_VERSION = '5'
+export const STORAGE_VERSION = '6'
 const VERSION_KEY = 'regia-storage-version'
 
 const FORMATS: Format[] = ['reel', 'story', 'carousel', 'youtube', 'tiktok', 'post']

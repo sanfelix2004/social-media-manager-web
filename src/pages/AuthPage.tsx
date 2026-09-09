@@ -4,13 +4,18 @@ import { roleLabel, useAuth } from '../auth'
 import { FieldLabel, PrimaryButton, Select, TextInput } from '../components/ui'
 import type { UserRole } from '../types'
 
-type Step = 'choose' | 'person' | 'company' | 'create-company'
+type Step = 'choose' | 'person' | 'company' | 'smm-access' | 'create-company'
 type PersonMode = 'register' | 'login'
 
+function initialStep(person: { role: UserRole } | null): Step {
+  if (!person) return 'choose'
+  return person.role === 'smm' ? 'smm-access' : 'company'
+}
+
 export function AuthPage() {
-  const { person, companies, registerPerson, signInPerson, createCompany, joinCompany, signOut } =
+  const { person, companies, registerPerson, signInPerson, createCompany, joinCompany, joinCompanyByUsername, signOut } =
     useAuth()
-  const [step, setStep] = useState<Step>(person ? 'company' : 'choose')
+  const [step, setStep] = useState<Step>(() => initialStep(person))
   const [role, setRole] = useState<UserRole | null>(person?.role ?? null)
   const [personMode, setPersonMode] = useState<PersonMode>(person?.role === 'owner' ? 'login' : 'register')
   const [creatingCompany, setCreatingCompany] = useState(companies.length === 0)
@@ -67,8 +72,22 @@ export function AuthPage() {
       else await signInPerson(personName, password, role)
       setCreatingCompany(companies.length === 0)
       setCompanyId(companies[0]?.id ?? '')
+      setCompanyName('')
       setPassword('')
-      setStep('company')
+      setStep(role === 'smm' ? 'smm-access' : 'company')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Accesso non riuscito')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function onSmmCompanyAccess(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    setBusy(true)
+    try {
+      await joinCompanyByUsername(companyName, password)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Accesso non riuscito')
     } finally {
@@ -113,7 +132,7 @@ export function AuthPage() {
             <ChoiceCard
               icon={<Megaphone size={18} />}
               title="Registrazione Social Media Manager"
-              hint="Registrati, poi scegli un’azienda già esistente o creane una nuova."
+              hint="Registrati, poi entra con username e password dell’azienda."
               onClick={startSmm}
             />
             <ChoiceCard
@@ -137,9 +156,13 @@ export function AuthPage() {
           <Brand />
           <h1 className="font-display mt-2 text-4xl text-paper">{roleLabel(role)}</h1>
           <p className="mt-2 text-sm text-paper/65">
-            {personMode === 'register'
-              ? 'Crea il tuo account. Poi scegli o crei l’azienda.'
-              : 'Entra con nome e password. Poi scegli o crei l’azienda.'}
+            {role === 'smm'
+              ? personMode === 'register'
+                ? 'Crea il tuo account. Poi entra nell’azienda con username e password.'
+                : 'Entra con nome e password. Poi accedi all’azienda.'
+              : personMode === 'register'
+                ? 'Crea il tuo account. Poi scegli o crei l’azienda.'
+                : 'Entra con nome e password. Poi scegli o crei l’azienda.'}
           </p>
           <form className="mt-6 space-y-3" onSubmit={onPersonSubmit}>
             <div>
@@ -180,6 +203,47 @@ export function AuthPage() {
             >
               {personMode === 'register' ? 'Hai già un account? Accedi' : 'Prima volta? Registrati'}
             </button>
+            <button type="button" className="text-sm text-paper/40 hover:text-paper" onClick={goChoose}>
+              Torna alle scelte
+            </button>
+          </div>
+        </>
+      ) : null}
+
+      {step === 'smm-access' ? (
+        <>
+          <Brand />
+          <h1 className="font-display mt-2 text-4xl text-paper">Accesso Social Media Manager</h1>
+          <p className="mt-2 text-sm text-paper/65">Inserisci username e password dell’azienda.</p>
+          <form className="mt-6 space-y-3" onSubmit={onSmmCompanyAccess}>
+            <div>
+              <FieldLabel>Username azienda</FieldLabel>
+              <TextInput
+                required
+                autoFocus
+                value={companyName}
+                onChange={(e) => setCompanyName(e.target.value)}
+                placeholder="Username azienda"
+                autoComplete="username"
+              />
+            </div>
+            <div>
+              <FieldLabel>Password azienda</FieldLabel>
+              <TextInput
+                required
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Password"
+                autoComplete="current-password"
+              />
+            </div>
+            {error ? <p className="text-sm text-red-300">{error}</p> : null}
+            <PrimaryButton type="submit" className="w-full" disabled={busy}>
+              {busy ? 'Attendi…' : 'Entra'}
+            </PrimaryButton>
+          </form>
+          <div className="mt-5">
             <button type="button" className="text-sm text-paper/40 hover:text-paper" onClick={goChoose}>
               Torna alle scelte
             </button>

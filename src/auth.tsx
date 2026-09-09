@@ -26,6 +26,7 @@ type AuthCtx = {
   signInPerson: (name: string, password: string, role: UserRole) => Promise<void>
   createCompany: (name: string, password: string, color?: string) => Promise<void>
   joinCompany: (companyId: string, password: string) => Promise<void>
+  joinCompanyByUsername: (username: string, password: string) => Promise<void>
   leaveCompany: () => void
   signOut: () => void
 }
@@ -102,6 +103,11 @@ async function hashPassword(id: string, password: string): Promise<string> {
 function findPersonByName(people: StoredPerson[], name: string) {
   const folded = name.trim().toLowerCase()
   return people.find((p) => p.name.trim().toLowerCase() === folded) ?? null
+}
+
+function findCompanyByName(companies: StoredCompany[], name: string) {
+  const folded = name.trim().toLowerCase()
+  return companies.find((c) => c.name.trim().toLowerCase() === folded) ?? null
 }
 
 const ROLE_LABEL: Record<UserRole, string> = {
@@ -222,6 +228,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const hash = await hashPassword(companyId, password)
         if (hash !== account.passwordHash) throw new Error('Password non corretta')
         setLiveSession(person.id, companyId)
+      },
+      joinCompanyByUsername: async (username, password) => {
+        if (!person) throw new Error('Registrati o accedi prima di entrare nell’azienda')
+        const trimmed = username.trim()
+        if (!trimmed) throw new Error('Inserisci lo username dell’azienda')
+        if (!password.trim()) throw new Error('Inserisci la password')
+        const account = findCompanyByName(storedCompanies, trimmed)
+        if (!account) throw new Error('Azienda non trovata')
+        const hash = await hashPassword(account.id, password)
+        if (hash !== account.passwordHash) throw new Error('Password non corretta')
+        setLiveSession(person.id, account.id)
       },
       leaveCompany: () => {
         setLiveSession(person?.id ?? null, null)

@@ -10,6 +10,14 @@ export type VideoStatus = 'todo' | 'done'
 
 export type Format = 'reel' | 'story' | 'carousel' | 'youtube' | 'tiktok' | 'post'
 
+export type UserRole = 'smm' | 'owner'
+
+export type Person = {
+  id: string
+  name: string
+  role: UserRole
+}
+
 export type Company = {
   id: string
   name: string

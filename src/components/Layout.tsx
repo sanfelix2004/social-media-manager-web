@@ -1,13 +1,13 @@
 import { CalendarDays } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { useAuth } from '../auth'
+import { roleLabel, useAuth } from '../auth'
 import { useStore } from '../store'
 import { CompanyMark } from './ui'
 import { ReminderWatcher } from './ReminderWatcher'
 
 export function Layout() {
   const { saveStatus } = useStore()
-  const { company, signOut } = useAuth()
+  const { company, person, leaveCompany, signOut } = useAuth()
 
   return (
     <div className="app-shell">
@@ -40,16 +40,25 @@ export function Layout() {
               <CompanyMark company={company} size={36} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold">{company.name}</p>
-                <p className="truncate text-[12px] text-paper/50">Azienda attiva</p>
+                <p className="truncate text-[12px] text-paper/50">
+                  {person ? roleLabel(person.role) : 'Azienda attiva'}
+                </p>
               </div>
             </div>
           ) : null}
           <button
             type="button"
             className="mt-3 text-[11px] font-semibold text-paper/55 hover:text-paper"
-            onClick={() => signOut()}
+            onClick={() => leaveCompany()}
           >
             Cambia azienda
+          </button>
+          <button
+            type="button"
+            className="mt-2 text-[11px] font-semibold text-paper/40 hover:text-paper"
+            onClick={() => signOut()}
+          >
+            Esci
           </button>
         </div>
       </aside>

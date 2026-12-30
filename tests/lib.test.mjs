@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { toContent } from '../src/legacy.ts'
+import { legacySummary, markImported, markStarted, readLegacy, startedWorkspace, toContent } from '../src/legacy.ts'
 import { blankContent, changedFields, cloneOnto, defaultTime, initialsFrom, similarContents, textOn } from '../src/lib.ts'
 
 const day = new Date(2027, 0, 15)
@@ -36,6 +36,24 @@ test('i vecchi dati si leggono, quelli rotti si saltano', () => {
   assert.equal(toContent({ title: 'x', scheduledAt: 'zzz' }), null)
   assert.equal(toContent({ title: '  ', scheduledAt: '2026-12-10' }), null)
   assert.equal(toContent(null), null)
+})
+
+test('vecchie aziende: si leggono tutte, spariscono dopo l’importazione e gli originali restano', () => {
+  const saved = new Map()
+  globalThis.localStorage = { getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v) }
+  assert.deepEqual(readLegacy(), [])
+  saved.set('regia-companies', JSON.stringify([{ id: 'a', name: 'Bar', color: '#d44512', passwordHash: 'segreto' }, { id: 'b', name: 'Vuota', color: 'rosso' }, { id: 'c', name: ' ' }]))
+  saved.set('regia-state-a', JSON.stringify({ videos: [{ title: 'Reel', format: 'reel', scheduledAt: '2027-01-10T09:00:00.000Z' }, { title: '' }] }))
+  const list = readLegacy()
+  assert.deepEqual(list.map((c) => [c.name, c.color, c.contents.length]), [['Bar', '#d44512', 1], ['Vuota', null, 0]])
+  assert.equal(JSON.stringify(list).includes('segreto'), false)
+  assert.equal(legacySummary(list), '2 aziende e 1 contenuto')
+  markStarted('a', 'nuova')
+  assert.equal(startedWorkspace('a'), 'nuova')
+  assert.equal(readLegacy().length, 2)
+  markImported('a')
+  assert.deepEqual(readLegacy().map((c) => c.id), ['b'])
+  assert.ok(saved.has('regia-state-a'))
 })
 
 test('suggerimenti: ignorano accenti e maiuscole, senza doppioni', () => {

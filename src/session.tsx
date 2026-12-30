@@ -1,6 +1,8 @@
 import type { User } from '@supabase/supabase-js'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { APP_URL, messageOf, must, supabase } from './backend'
+import { markImported, markStarted, readLegacy, startedWorkspace } from './legacy'
+import { WORKSPACE_COLORS } from './lib'
 import type { Workspace } from './types'
 
 const ACTIVE_KEY = 'regia-active-workspace'
@@ -35,6 +37,8 @@ type SessionCtx = {
   selectWorkspace: (id: string) => void
   refreshWorkspaces: () => Promise<void>
   createWorkspace: (name: string, color: string) => Promise<string>
+  /** Crea un'azienda per ognuna di quelle rimaste nel browser, con i suoi contenuti. */
+  importLegacy: () => Promise<void>
   acceptInvite: (token: string) => Promise<void>
   signOut: () => Promise<void>
 }
@@ -119,6 +123,32 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         await refreshWorkspaces()
         selectWorkspace(id)
         return id
+      },
+      importLegacy: async () => {
+        let first: string | null = null
+        try {
+          for (const [i, company] of readLegacy().entries()) {
+            let id = startedWorkspace(company.id)
+            // Ripresa dopo un'interruzione: l'azienda può esserci già, con o senza contenuti.
+            if (id && (await must(supabase.from('workspaces').select('id').eq('id', id))).length === 0) id = undefined
+            if (!id) {
+              const color = company.color ?? WORKSPACE_COLORS[i % WORKSPACE_COLORS.length]
+              id = (await must(supabase.rpc('create_workspace', { ws_name: company.name, ws_color: color }))) as string
+              markStarted(company.id, id)
+            }
+            const workspace_id = id
+            const already = await must(supabase.from('contents').select('id').eq('workspace_id', workspace_id).limit(1))
+            if (company.contents.length > 0 && already.length === 0) {
+              await must(supabase.from('contents').insert(company.contents.map((c) => ({ ...c, workspace_id }))).select('id'))
+            }
+            markImported(company.id)
+            first ??= id
+          }
+        } finally {
+          // Solo alla fine: appena esiste un'azienda, la pagina che ha avviato l'importazione sparisce.
+          await refreshWorkspaces()
+          if (first) selectWorkspace(first)
+        }
       },
       acceptInvite: async (token) => {
         const id = (await must(supabase.rpc('accept_invite', { invite_token: token }))) as string

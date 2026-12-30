@@ -2,8 +2,10 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { APP_URL, messageOf, must, supabase } from '../backend'
 import { CreateWorkspaceForm } from '../components/CreateWorkspaceForm'
 import { Button, FormError, KindTile, Loading, StatusDot, TextField, WorkspaceMark } from '../components/ui'
+import { contentCount, legacySummary, readLegacy } from '../legacy'
 import { ROLE_META } from '../lib'
 import { useSession } from '../session'
+import { useToast } from '../toast'
 import type { InvitePreview, Kind, Status } from '../types'
 
 const PREVIEW: { kind: Kind; title: string; when: string; status: Status; shift: string }[] = [
@@ -40,7 +42,8 @@ function Stage({ children }: { children: ReactNode }) {
 
 export function AuthPage() {
   const { inviteToken } = useSession()
-  const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>(inviteToken ? 'signup' : 'login')
+  const [legacy] = useState(readLegacy)
+  const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>(inviteToken || legacy.length > 0 ? 'signup' : 'login')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -79,6 +82,11 @@ export function AuthPage() {
   return (
     <Stage>
       {inviteToken ? <InviteCard token={inviteToken} /> : null}
+      {!inviteToken && legacy.length > 0 ? (
+        <p className="mb-8 rounded-md bg-chroma-wash p-4">
+          In questo browser ci sono ancora <strong>{legacySummary(legacy)}</strong> della vecchia Regia. {mode === 'signup' ? 'Crea l’account' : 'Accedi'} e li porti con te.
+        </p>
+      ) : null}
       <h1 className="mb-6 text-3xl">{titles[mode]}</h1>
       {sent ? <p role="status" className="rounded-md bg-chroma-wash p-4">{sent}</p> : (
         <form onSubmit={submit} className="space-y-4">
@@ -199,7 +207,50 @@ export function AcceptInvitePage({ token }: { token: string }) {
 }
 
 export function FirstWorkspacePage() {
-  const { signOut } = useSession()
+  const { signOut, importLegacy } = useSession()
+  const toast = useToast()
+  const [legacy] = useState(readLegacy)
+  const [fresh, setFresh] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function bring() {
+    setBusy(true)
+    setError(null)
+    try {
+      await importLegacy()
+      toast(`Importate ${legacySummary(legacy)}`)
+    } catch (err) {
+      // Se una parte è già passata questa pagina non c'è più: l'avviso resta visibile comunque.
+      toast(messageOf(err), 'error')
+      setError(messageOf(err))
+      setBusy(false)
+    }
+  }
+
+  if (legacy.length > 0 && !fresh) {
+    return (
+      <Stage>
+        <h1 className="text-3xl">Riprendi da dove eri</h1>
+        <p className="mt-3 mb-6">Queste aziende erano salvate solo in questo browser. Portale nel tuo account: ognuna avrà il suo calendario.</p>
+        <ul className="mb-6 divide-y divide-line border-y border-line">
+          {legacy.map((c) => (
+            <li key={c.id} className="flex justify-between gap-4 py-3">
+              <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{c.name}</span>
+              <span className="shrink-0 text-soft">{contentCount(c.contents.length)}</span>
+            </li>
+          ))}
+        </ul>
+        <FormError>{error}</FormError>
+        <Button look="main" className="w-full" disabled={busy} onClick={() => void bring()}>{busy ? 'Importo…' : 'Importa tutto'}</Button>
+        <div className="mt-6 flex flex-col items-start gap-1">
+          <TextLink onClick={() => setFresh(true)}>Crea un’azienda nuova</TextLink>
+          <TextLink onClick={() => void signOut()}>Esci</TextLink>
+        </div>
+      </Stage>
+    )
+  }
+
   return (
     <Stage>
       <h1 className="text-3xl">Crea la prima azienda</h1>

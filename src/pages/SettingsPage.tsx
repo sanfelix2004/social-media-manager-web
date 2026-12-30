@@ -3,7 +3,7 @@ import { messageOf, must, supabase } from '../backend'
 import { ColorPicker } from '../components/CreateWorkspaceForm'
 import { Button, TextField } from '../components/ui'
 import { canEdit, canManage } from '../lib'
-import { forgetLegacy, readLegacy } from '../legacy'
+import { contentCount, legacySummary, markImported, readLegacy } from '../legacy'
 import { sendTestEmail } from '../reminders'
 import { useSession } from '../session'
 import { useToast } from '../toast'
@@ -108,27 +108,42 @@ function WorkspaceForm() {
 
 function LegacyImport() {
   const { workspace, addContents } = useWorkspace()
+  const { importLegacy } = useSession()
   const toast = useToast()
   const [companies, setCompanies] = useState(readLegacy)
   const [busy, setBusy] = useState(false)
   if (companies.length === 0) return null
+
+  async function bringAll() {
+    setBusy(true)
+    try {
+      await importLegacy()
+      toast(`Importate ${legacySummary(companies)}`)
+    } catch (error) {
+      toast(messageOf(error), 'error')
+    }
+    setCompanies(readLegacy())
+    setBusy(false)
+  }
+
   return (
-    <Section title="Contenuti rimasti in questo browser">
-      <p className="mb-4">La vecchia versione di Regia salvava i calendari solo qui. Portali in {workspace.name} per condividerli.</p>
+    <Section title="Aziende rimaste in questo browser">
+      <p className="mb-4">La vecchia versione di Regia salvava i calendari solo qui. Importale tutte, ognuna con il suo calendario, oppure aggiungi i contenuti di una sola a {workspace.name}.</p>
+      <Button look="main" className="mb-4" disabled={busy} onClick={() => void bringAll()}>{busy ? 'Importo…' : 'Importa tutto'}</Button>
       <ul className="space-y-2">
         {companies.map((c) => (
           <li key={c.id} className="flex items-center justify-between gap-3 rounded-md bg-wash p-3">
-            <span className="min-w-0"><span className="font-semibold [overflow-wrap:anywhere]">{c.name}</span>: {c.contents.length === 1 ? '1 contenuto' : `${c.contents.length} contenuti`}</span>
-            <Button disabled={busy} onClick={() => {
+            <span className="min-w-0"><span className="font-semibold [overflow-wrap:anywhere]">{c.name}</span>: {contentCount(c.contents.length)}</span>
+            <Button disabled={busy || c.contents.length === 0} onClick={() => {
               setBusy(true)
               void addContents(c.contents).then((ok) => {
                 setBusy(false)
                 if (!ok) return
-                forgetLegacy(c.id)
+                markImported(c.id)
                 setCompanies(readLegacy())
                 toast(`Importati da ${c.name}`)
               })
-            }}>Importa</Button>
+            }}>Aggiungi qui</Button>
           </li>
         ))}
       </ul>

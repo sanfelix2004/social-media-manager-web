@@ -171,8 +171,8 @@ export function CalendarPage() {
 
       {editor && hasLegacy ? (
         <p className="mx-4 mb-4 rounded-md bg-chroma-wash px-4 py-3 md:mx-6">
-          In questo browser ci sono contenuti della vecchia versione di Regia.{' '}
-          <Link to="/impostazioni" className="font-semibold underline underline-offset-4">Importali dalle impostazioni</Link>
+          In questo browser ci sono aziende della vecchia versione di Regia.{' '}
+          <Link to="/impostazioni" className="font-semibold underline underline-offset-4">Importale dalle impostazioni</Link>
         </p>
       ) : null}
 

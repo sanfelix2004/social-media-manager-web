@@ -1,90 +1,131 @@
-import { CalendarDays } from 'lucide-react'
+import { CalendarDays, Check, ChevronsUpDown, LogOut, Plus, Settings, Users } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { roleLabel, useAuth } from '../auth'
-import { useStore } from '../store'
-import { CompanyMark } from './ui'
+import { canManage, ROLE_META } from '../lib'
+import { useSession } from '../session'
+import { useWorkspace } from '../workspace'
+import { CreateWorkspaceForm } from './CreateWorkspaceForm'
 import { ReminderWatcher } from './ReminderWatcher'
+import { Avatar, Dialog, DialogHeader, WorkspaceMark } from './ui'
+
+const LINKS = [
+  { to: '/', label: 'Calendario', icon: CalendarDays },
+  { to: '/team', label: 'Persone', icon: Users },
+  { to: '/impostazioni', label: 'Impostazioni', icon: Settings },
+]
 
 export function Layout() {
-  const { saveStatus } = useStore()
-  const { company, person, leaveCompany, signOut } = useAuth()
+  const { workspace, me, people } = useWorkspace()
+  const { signOut } = useSession()
+  const [creating, setCreating] = useState(false)
 
   return (
-    <div className="app-shell">
-      <aside className="hidden h-full flex-col bg-ink text-paper md:flex">
-        <div className="px-5 pb-4 pt-6">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-ember-2">Caricamenti</p>
-          <h1 className="font-display text-[34px] leading-none text-paper">Regia</h1>
-          <p className="mt-2 text-[13px] leading-snug text-paper/55">Cosa va pubblicato, e quando.</p>
-        </div>
-        <nav className="flex-1 space-y-0.5 px-3">
-          <NavLink
-            to="/"
-            end
-            className={({ isActive }) =>
-              `flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13.5px] font-medium transition ${
-                isActive ? 'bg-paper/10 text-paper' : 'text-paper/60 hover:bg-paper/5 hover:text-paper'
-              }`
-            }
-          >
-            <CalendarDays size={16} strokeWidth={1.8} />
-            Calendario
-          </NavLink>
+    <div className="flex h-dvh flex-col lg:flex-row">
+      <aside className="chroma hidden w-60 shrink-0 flex-col p-3 lg:flex">
+        <p className="mx-2 mt-2 mb-5 self-start bg-chroma pr-1 text-3xl leading-none font-extrabold tracking-tight [font-stretch:125%]">Regia</p>
+        <WorkspaceSwitcher onCreate={() => setCreating(true)} />
+        <nav className="mt-4 flex flex-1 flex-col gap-1">
+          {LINKS.map(({ to, label, icon: Icon }) => (
+            <NavLink key={to} to={to} end={to === '/'}
+              className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-md px-3 font-semibold ${isActive ? 'bg-ink text-white' : 'hover:bg-white/30'}`}>
+              <Icon size={18} />
+              {label}
+              {to === '/team' ? <span className="ml-auto text-sm tabular-nums">{people.length}</span> : null}
+            </NavLink>
+          ))}
         </nav>
-        <div className="border-t border-white/10 px-5 py-4">
-          <p className="text-[11px] uppercase tracking-widest text-paper/40">
-            {saveStatus === 'saved' ? 'Salvato' : 'Pronto'}
-          </p>
-          {company ? (
-            <div className="mt-2 flex items-center gap-3">
-              <CompanyMark company={company} size={36} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold">{company.name}</p>
-                <p className="truncate text-[12px] text-paper/50">
-                  {person ? roleLabel(person.role) : 'Azienda attiva'}
-                </p>
-              </div>
-            </div>
-          ) : null}
-          <button
-            type="button"
-            className="mt-3 text-[11px] font-semibold text-paper/55 hover:text-paper"
-            onClick={() => leaveCompany()}
-          >
-            Cambia azienda
-          </button>
-          <button
-            type="button"
-            className="mt-2 text-[11px] font-semibold text-paper/40 hover:text-paper"
-            onClick={() => signOut()}
-          >
-            Esci
+        <div className="flex items-center gap-2.5 rounded-md bg-white p-2">
+          <Avatar id={me.user_id} name={me.name} size={34} />
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="truncate text-sm font-semibold">{me.name}</p>
+            <p className="truncate text-[0.8125rem] text-soft">{ROLE_META[me.role].label}</p>
+          </div>
+          <button type="button" title="Esci" aria-label="Esci" onClick={() => void signOut()} className="rounded-md p-2 text-soft hover:bg-wash hover:text-ink">
+            <LogOut size={17} />
           </button>
         </div>
       </aside>
-      <div className="flex min-h-0 min-w-0 flex-col bg-paper">
-        <div className="flex items-center gap-1 overflow-x-auto border-b border-rule px-2 py-2 md:hidden">
-          <NavLink
-            to="/"
-            end
-            className={({ isActive }) =>
-              `whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ${
-                isActive ? 'bg-ink text-paper' : 'bg-paper-2 text-ink-soft'
-              }`
-            }
-          >
-            Calendario
-          </NavLink>
-          <span className="ml-auto truncate px-2 text-xs font-semibold">{company?.name}</span>
-          <button type="button" className="px-3 py-1 text-xs font-semibold text-mute" onClick={() => signOut()}>
-            Esci
-          </button>
-        </div>
-        <div className="flex min-h-0 flex-1 flex-col">
-          <ReminderWatcher />
-          <Outlet />
-        </div>
+
+      <div className="chroma relative z-20 p-2 lg:hidden">
+        <WorkspaceSwitcher onCreate={() => setCreating(true)} />
       </div>
+
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+        <Outlet />
+      </main>
+
+      <nav className="grid grid-cols-3 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
+        {LINKS.map(({ to, label, icon: Icon }) => (
+          <NavLink key={to} to={to} end={to === '/'}
+            className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-0.5 border-t-[3px] text-xs font-semibold ${isActive ? 'border-chroma text-ink' : 'border-transparent text-soft'}`}>
+            <Icon size={20} />
+            {label}
+          </NavLink>
+        ))}
+      </nav>
+
+      {canManage(me.role) || me.role === 'editor' ? <ReminderWatcher key={workspace.id} /> : null}
+      {creating ? (
+        <Dialog label="Nuova azienda" onClose={() => setCreating(false)}>
+          <DialogHeader title="Nuova azienda" onClose={() => setCreating(false)} />
+          <div className="px-5 pb-5"><CreateWorkspaceForm onDone={() => setCreating(false)} /></div>
+        </Dialog>
+      ) : null}
+    </div>
+  )
+}
+
+function WorkspaceSwitcher({ onCreate }: { onCreate: () => void }) {
+  const { workspaces = [], selectWorkspace, signOut } = useSession()
+  const { workspace } = useWorkspace()
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onPointer = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('pointerdown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onPointer)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  return (
+    <div ref={root} className="relative">
+      <button type="button" aria-expanded={open} aria-label={`Azienda: ${workspace.name}. Cambia azienda`} onClick={() => setOpen(!open)}
+        className="flex w-full items-center gap-2.5 rounded-md bg-white p-2 text-left font-semibold hover:bg-wash">
+        <WorkspaceMark workspace={workspace} size={34} />
+        <span className="min-w-0 flex-1 truncate">{workspace.name}</span>
+        <ChevronsUpDown size={16} className="text-soft" />
+      </button>
+      {open ? (
+        <div className="absolute inset-x-0 top-full z-30 mt-1 max-h-[60vh] overflow-y-auto rounded-md bg-white p-1 shadow-[0_10px_32px_rgb(16_28_22/0.3)]">
+          {workspaces.map((w) => (
+            <button key={w.id} type="button" aria-current={w.id === workspace.id}
+              onClick={() => { selectWorkspace(w.id); setOpen(false) }}
+              className="flex min-h-11 w-full items-center gap-2.5 rounded p-1.5 text-left text-sm font-semibold hover:bg-wash">
+              <WorkspaceMark workspace={w} size={28} />
+              <span className="min-w-0 flex-1 truncate">{w.name}</span>
+              {w.id === workspace.id ? <Check size={16} /> : null}
+            </button>
+          ))}
+          <div className="mt-1 border-t border-line pt-1">
+            <button type="button" onClick={() => { setOpen(false); onCreate() }}
+              className="flex min-h-11 w-full items-center gap-2.5 rounded p-1.5 text-left text-sm font-semibold hover:bg-wash">
+              <span className="flex size-7 items-center justify-center"><Plus size={18} /></span>
+              Nuova azienda
+            </button>
+            <button type="button" onClick={() => void signOut()}
+              className="flex min-h-11 w-full items-center gap-2.5 rounded p-1.5 text-left text-sm font-semibold hover:bg-wash lg:hidden">
+              <span className="flex size-7 items-center justify-center"><LogOut size={17} /></span>
+              Esci
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

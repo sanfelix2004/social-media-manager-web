@@ -1,16 +1,49 @@
 # Regia
 
-App semplice per tenere traccia dei caricamenti social.
+Il calendario social condiviso: cosa esce, quando esce e chi se ne occupa.
 
-1. Scegli l’azienda
-2. Inserisci la password
-3. Usa il calendario (video / post / storie)
+**Sito:** [sanfelix2004.github.io/social-media-manager-web](https://sanfelix2004.github.io/social-media-manager-web/)
 
-**Sito:** [https://sanfelix2004.github.io/social-media-manager-web/](https://sanfelix2004.github.io/social-media-manager-web/)
+- Più aziende, ognuna con il suo calendario e le sue persone.
+- Inviti con un link monouso da mandare su WhatsApp, email o dove vuoi. Scade dopo 7 giorni e si può annullare.
+- Video, post e storie con testo, link al materiale, assegnatario, stato e commenti.
+- Il cliente approva o chiede modifiche dal telefono.
+- Trascina per spostare, `⌥`/`Ctrl` e trascina per copiare, `⌘C`/`⌘V` tra i giorni, `N` per un contenuto nuovo.
 
-## Avvio locale
+| Ruolo | Può |
+| --- | --- |
+| Titolare | Tutto, compreso eliminare l'azienda |
+| Amministratore | Contenuti, impostazioni, collaboratori e clienti |
+| Collaboratore | Creare, modificare e spostare i contenuti |
+| Cliente | Guardare, commentare, approvare |
+
+I permessi sono regole del database (`supabase/migrations`), non solo pulsanti nascosti.
+
+## Provarla sul tuo computer
+
+Non serve nessun account: parte anche un database locale.
 
 ```bash
 npm install
-npm run dev
+npm run dev:local
+```
+
+Apri <http://localhost:5173/social-media-manager-web/>. I dati restano nella cartella `.local-db`: cancellala per ripartire da zero.
+I promemoria non vengono spediti e il link per la nuova password compare nel terminale. Il tempo reale in locale non c'è: gli altri vedono le modifiche entro 30 secondi.
+
+## Metterla online
+
+1. Crea un progetto su [Supabase](https://supabase.com/dashboard).
+2. Nell'SQL Editor esegui il file in `supabase/migrations`.
+3. In **Authentication → Sign In / Providers → Email** spegni *Confirm email*, oppure configura un SMTP tuo: la posta integrata di Supabase scrive solo ai membri del progetto, quindi gli invitati non riceverebbero la conferma. Lo stesso SMTP serve per "Password dimenticata".
+4. In **Authentication → URL Configuration** imposta come *Site URL* e tra le *Redirect URLs* l'indirizzo del sito.
+5. Copia `.env.example` in `.env.production` e inserisci URL e chiave *publishable*. È una chiave pubblica e va nel repository. La chiave *secret* mai.
+6. Un push su `main` esegue i test e pubblica su GitHub Pages.
+
+## Comandi
+
+```bash
+npm test
+npm run lint
+npm run build
 ```

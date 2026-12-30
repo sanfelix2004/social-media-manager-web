@@ -1,433 +1,247 @@
-import { Briefcase, Building2, Megaphone } from 'lucide-react'
-import { useState, type FormEvent, type ReactNode } from 'react'
-import { roleLabel, useAuth } from '../auth'
-import { FieldLabel, PrimaryButton, Select, TextInput } from '../components/ui'
-import type { UserRole } from '../types'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { APP_URL, messageOf, must, supabase } from '../backend'
+import { CreateWorkspaceForm } from '../components/CreateWorkspaceForm'
+import { Button, FormError, KindTile, Loading, StatusDot, TextField, WorkspaceMark } from '../components/ui'
+import { ROLE_META } from '../lib'
+import { useSession } from '../session'
+import type { InvitePreview, Kind, Status } from '../types'
 
-type Step = 'choose' | 'person' | 'company' | 'smm-access' | 'create-company'
-type PersonMode = 'register' | 'login'
+const PREVIEW: { kind: Kind; title: string; when: string; status: Status; shift: string }[] = [
+  { kind: 'video', title: 'Reel dietro le quinte', when: 'Oggi, 18:00', status: 'approved', shift: 'ml-0' },
+  { kind: 'post', title: 'Carosello del nuovo menu', when: 'Domani, 12:30', status: 'review', shift: 'ml-14' },
+  { kind: 'story', title: 'Sondaggio del venerdì', when: 'Venerdì, 9:00', status: 'todo', shift: 'ml-6' },
+]
 
-function initialStep(person: { role: UserRole } | null): Step {
-  if (!person) return 'choose'
-  return person.role === 'smm' ? 'smm-access' : 'company'
+/** Il green screen con i contenuti davanti. Sul telefono resta solo la striscia col nome. */
+function Stage({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex min-h-dvh flex-col lg:flex-row">
+      <div className="chroma flex flex-col justify-between gap-10 p-6 lg:w-[54%] lg:p-12">
+        <p className="self-start bg-chroma pr-2 text-4xl leading-none font-extrabold tracking-tight [font-stretch:125%] lg:text-6xl">Regia</p>
+        <div className="hidden w-full max-w-md space-y-3 lg:block" aria-hidden>
+          {PREVIEW.map((p) => (
+            <div key={p.title} className={`flex overflow-hidden rounded-md bg-white shadow-[0_14px_30px_rgb(0_60_20/0.3)] ${p.shift}`}>
+              <KindTile kind={p.kind} className="w-14" size={24} />
+              <div className="flex-1 px-4 py-3"><p className="font-semibold">{p.title}</p><p className="text-sm text-soft">{p.when}</p></div>
+              <span className="flex items-center pr-4"><StatusDot status={p.status} size={26} /></span>
+            </div>
+          ))}
+        </div>
+        <p className="hidden max-w-xl bg-chroma text-[2.6rem] leading-[1.05] font-bold tracking-tight [font-stretch:112%] lg:block">
+          Cosa esce, quando esce e chi se ne occupa.
+        </p>
+      </div>
+      <div className="flex flex-1 items-start justify-center px-5 py-10 lg:items-center">
+        <div className="w-full max-w-sm">{children}</div>
+      </div>
+    </div>
+  )
 }
 
 export function AuthPage() {
-  const { person, companies, registerPerson, signInPerson, createCompany, joinCompany, joinCompanyByUsername, signOut } =
-    useAuth()
-  const [step, setStep] = useState<Step>(() => initialStep(person))
-  const [role, setRole] = useState<UserRole | null>(person?.role ?? null)
-  const [personMode, setPersonMode] = useState<PersonMode>(person?.role === 'owner' ? 'login' : 'register')
-  const [creatingCompany, setCreatingCompany] = useState(companies.length === 0)
-  const [personName, setPersonName] = useState('')
-  const [companyId, setCompanyId] = useState(companies[0]?.id ?? '')
-  const [companyName, setCompanyName] = useState('')
+  const { inviteToken } = useSession()
+  const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>(inviteToken ? 'signup' : 'login')
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [sent, setSent] = useState<string | null>(null)
+
+  const go = (next: typeof mode) => { setMode(next); setError(null); setSent(null) }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      if (mode === 'login') {
+        const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+        if (error) throw error
+      } else if (mode === 'signup') {
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim(), password, options: { data: { full_name: name.trim() }, emailRedirectTo: APP_URL },
+        })
+        if (error) throw error
+        if (!data.session) setSent('Ti abbiamo mandato un’email: apri il link per confermare l’account.')
+      } else {
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: APP_URL })
+        if (error) throw error
+        setSent('Se l’indirizzo è registrato, riceverai un’email con il link per scegliere una nuova password.')
+      }
+    } catch (err) {
+      setError(messageOf(err))
+    }
+    setBusy(false)
+  }
+
+  const titles = { login: 'Accedi', signup: 'Crea il tuo account', forgot: 'Password dimenticata' }
+  return (
+    <Stage>
+      {inviteToken ? <InviteCard token={inviteToken} /> : null}
+      <h1 className="mb-6 text-3xl">{titles[mode]}</h1>
+      {sent ? <p role="status" className="rounded-md bg-chroma-wash p-4">{sent}</p> : (
+        <form onSubmit={submit} className="space-y-4">
+          {mode === 'signup' ? <TextField label="Nome" required maxLength={80} pattern=".*\S.*" title="Scrivi il tuo nome" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /> : null}
+          <TextField label="Email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          {mode !== 'forgot' ? (
+            <TextField label="Password" type="password" required minLength={mode === 'signup' ? 8 : undefined} value={password} onChange={(e) => setPassword(e.target.value)}
+              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} hint={mode === 'signup' ? 'Almeno 8 caratteri.' : undefined} />
+          ) : null}
+          <FormError>{error}</FormError>
+          <Button type="submit" look="main" className="w-full" disabled={busy}>
+            {busy ? 'Un attimo…' : { login: 'Accedi', signup: 'Crea account', forgot: 'Manda il link' }[mode]}
+          </Button>
+        </form>
+      )}
+      <div className="mt-6 flex flex-col items-start gap-1">
+        {mode === 'login' ? (
+          <>
+            <TextLink onClick={() => go('signup')}>Prima volta qui? Crea un account</TextLink>
+            <TextLink onClick={() => go('forgot')}>Password dimenticata</TextLink>
+          </>
+        ) : <TextLink onClick={() => go('login')}>Hai già un account? Accedi</TextLink>}
+      </div>
+    </Stage>
+  )
+}
+
+function TextLink({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return <button type="button" onClick={onClick} className="min-h-10 font-semibold underline decoration-chroma decoration-2 underline-offset-4 hover:decoration-ink">{children}</button>
+}
+
+type InviteStatus = { preview: InvitePreview | null; error: string | null } | null
+
+function useInvitePreview(token: string): InviteStatus {
+  const [status, setStatus] = useState<InviteStatus>(null)
+  useEffect(() => {
+    let current = true
+    ;(must(supabase.rpc('preview_invite', { invite_token: token })) as Promise<InvitePreview | null>).then(
+      (preview) => current && setStatus({ preview, error: null }),
+      (error) => current && setStatus({ preview: null, error: messageOf(error) }),
+    )
+    return () => { current = false }
+  }, [token])
+  return status
+}
+
+const CLOSED: Record<Exclude<InvitePreview['state'], 'open'>, string> = {
+  accepted: 'Questo invito è già stato usato. Se eri tu, accedi con la tua email.',
+  revoked: 'Questo invito è stato annullato. Chiedine uno nuovo.',
+  expired: 'Questo invito è scaduto. Chiedine uno nuovo.',
+}
+
+function InviteCard({ token }: { token: string }) {
+  const status = useInvitePreview(token)
+  const { dropInvite, user } = useSession()
+  if (!status) return null
+  const { preview, error } = status
+  if (!preview || preview.state !== 'open') {
+    return (
+      <div className="mb-8 rounded-md bg-alarm-wash p-4">
+        <p className="font-semibold">{error ?? (preview && preview.state !== 'open' ? (user && preview.state === 'accepted' ? 'Questo invito è già stato usato. Chiedine uno nuovo.' : CLOSED[preview.state]) : 'Questo link d’invito non è valido. Controlla di averlo copiato tutto.')}</p>
+        <button type="button" onClick={dropInvite} className="mt-1 min-h-10 font-semibold underline underline-offset-4">Continua senza invito</button>
+      </div>
+    )
+  }
+  return (
+    <div className="mb-8 flex items-center gap-3 rounded-md bg-chroma-wash p-4">
+      <WorkspaceMark workspace={{ name: preview.workspace, color: preview.color }} size={44} />
+      <p>{preview.invited_by ? `${preview.invited_by} ti invita in ` : 'Sei invitato in '}<strong>{preview.workspace}</strong> come {ROLE_META[preview.role].label.toLowerCase()}.</p>
+    </div>
+  )
+}
+
+/** Accesso già fatto e un invito in mano: conferma esplicita, così si vede con quale account si entra. */
+export function AcceptInvitePage({ token }: { token: string }) {
+  const { user, acceptInvite, dropInvite, signOut, selectWorkspace } = useSession()
+  const status = useInvitePreview(token)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  if (!status) return <Loading>Controllo l’invito…</Loading>
+  const { preview } = status
+  const already = preview?.workspace_id
+  const open = preview?.state === 'open'
+
+  async function accept() {
+    setBusy(true)
+    try {
+      await acceptInvite(token)
+    } catch (err) {
+      setError(messageOf(err))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Stage>
+      {preview && (open || already) ? (
+        <>
+          <WorkspaceMark workspace={{ name: preview.workspace, color: preview.color }} size={64} />
+          <h1 className="mt-5 text-3xl [overflow-wrap:anywhere]">{already ? `Sei già in ${preview.workspace}` : `Entra in ${preview.workspace}`}</h1>
+          {already ? null : (
+            <p className="mt-3">{preview.invited_by ? `${preview.invited_by} ti ha invitato` : 'Hai un invito'} come <strong>{ROLE_META[preview.role].label.toLowerCase()}</strong>. {ROLE_META[preview.role].can}</p>
+          )}
+          <div className="mt-6 space-y-3">
+            <FormError>{error}</FormError>
+            {already
+              ? <Button look="main" className="w-full" onClick={() => { selectWorkspace(already); dropInvite() }}>Apri il calendario</Button>
+              : <Button look="main" className="w-full" disabled={busy} onClick={() => void accept()}>{busy ? 'Entro…' : 'Accetta l’invito'}</Button>}
+            {already ? null : <Button className="w-full" onClick={dropInvite}>Non ora</Button>}
+          </div>
+          <p className="mt-6 text-sm text-soft">Hai fatto l’accesso come {user?.email}.</p>
+          <TextLink onClick={() => void signOut()}>Usa un altro account</TextLink>
+        </>
+      ) : <InviteCard token={token} />}
+    </Stage>
+  )
+}
+
+export function FirstWorkspacePage() {
+  const { signOut } = useSession()
+  return (
+    <Stage>
+      <h1 className="text-3xl">Crea la prima azienda</h1>
+      <p className="mt-3 mb-6">Ogni azienda ha il suo calendario e le sue persone. Se invece ti hanno invitato, apri il link che hai ricevuto.</p>
+      <CreateWorkspaceForm />
+      <div className="mt-6"><TextLink onClick={() => void signOut()}>Esci</TextLink></div>
+    </Stage>
+  )
+}
+
+export function NewPasswordPage() {
+  const { finishRecovery } = useSession()
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  function resetForm() {
-    setPassword('')
-    setError(null)
-  }
-
-  function goChoose() {
-    signOut()
-    setStep('choose')
-    setRole(null)
-    setPersonName('')
-    setCompanyName('')
-    setCreatingCompany(companies.length === 0)
-    resetForm()
-  }
-
-  function startSmm() {
-    setRole('smm')
-    setPersonMode('register')
-    setStep('person')
-    resetForm()
-  }
-
-  function startOwner() {
-    setRole('owner')
-    setPersonMode('login')
-    setStep('person')
-    resetForm()
-  }
-
-  function startCreateCompany() {
-    setRole('owner')
-    setStep('create-company')
-    setCompanyName('')
-    resetForm()
-  }
-
-  async function onPersonSubmit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault()
-    if (!role) return
-    setError(null)
     setBusy(true)
-    try {
-      if (personMode === 'register') await registerPerson(personName, password, role)
-      else await signInPerson(personName, password, role)
-      setCreatingCompany(companies.length === 0)
-      setCompanyId(companies[0]?.id ?? '')
-      setCompanyName('')
-      setPassword('')
-      setStep(role === 'smm' ? 'smm-access' : 'company')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Accesso non riuscito')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function onSmmCompanyAccess(e: FormEvent) {
-    e.preventDefault()
-    setError(null)
-    setBusy(true)
-    try {
-      await joinCompanyByUsername(companyName, password)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Accesso non riuscito')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function onJoinCompany(e: FormEvent) {
-    e.preventDefault()
-    setError(null)
-    setBusy(true)
-    try {
-      await joinCompany(companyId, password)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Accesso non riuscito')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function onCreateCompany(e: FormEvent) {
-    e.preventDefault()
-    setError(null)
-    setBusy(true)
-    try {
-      await createCompany(companyName, password)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Creazione non riuscita')
-    } finally {
-      setBusy(false)
-    }
+    const { error } = await supabase.auth.updateUser({ password })
+    setBusy(false)
+    if (error) setError(messageOf(error))
+    else finishRecovery()
   }
 
   return (
-    <Screen>
-      {step === 'choose' ? (
-        <>
-          <Brand />
-          <h1 className="font-display mt-2 text-4xl text-paper">Accedi</h1>
-          <p className="mt-2 text-sm text-paper/65">Scegli come entrare.</p>
-          <div className="mt-6 space-y-3">
-            <ChoiceCard
-              icon={<Megaphone size={18} />}
-              title="Registrazione Social Media Manager"
-              hint="Registrati, poi entra con username e password dell’azienda."
-              onClick={startSmm}
-            />
-            <ChoiceCard
-              icon={<Briefcase size={18} />}
-              title="Accesso imprenditore"
-              hint="Accedi, poi scegli un’azienda già esistente o creane una nuova."
-              onClick={startOwner}
-            />
-            <ChoiceCard
-              icon={<Building2 size={18} />}
-              title="Crea azienda"
-              hint="Apri un nuovo spazio per i caricamenti."
-              onClick={startCreateCompany}
-            />
-          </div>
-        </>
-      ) : null}
-
-      {step === 'person' && role ? (
-        <>
-          <Brand />
-          <h1 className="font-display mt-2 text-4xl text-paper">{roleLabel(role)}</h1>
-          <p className="mt-2 text-sm text-paper/65">
-            {role === 'smm'
-              ? personMode === 'register'
-                ? 'Crea il tuo account. Poi entra nell’azienda con username e password.'
-                : 'Entra con nome e password. Poi accedi all’azienda.'
-              : personMode === 'register'
-                ? 'Crea il tuo account. Poi scegli o crei l’azienda.'
-                : 'Entra con nome e password. Poi scegli o crei l’azienda.'}
-          </p>
-          <form className="mt-6 space-y-3" onSubmit={onPersonSubmit}>
-            <div>
-              <FieldLabel>Nome</FieldLabel>
-              <TextInput
-                required
-                autoFocus
-                value={personName}
-                onChange={(e) => setPersonName(e.target.value)}
-                placeholder={role === 'smm' ? 'Il tuo nome' : 'Nome imprenditore'}
-                autoComplete="username"
-              />
-            </div>
-            <div>
-              <FieldLabel>Password</FieldLabel>
-              <TextInput
-                required
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password"
-                autoComplete={personMode === 'register' ? 'new-password' : 'current-password'}
-              />
-            </div>
-            {error ? <p className="text-sm text-red-300">{error}</p> : null}
-            <PrimaryButton type="submit" className="w-full" disabled={busy}>
-              {busy ? 'Attendi…' : personMode === 'register' ? 'Registrati' : 'Accedi'}
-            </PrimaryButton>
-          </form>
-          <div className="mt-5 flex flex-col gap-2">
-            <button
-              type="button"
-              className="text-sm font-semibold text-paper/55 hover:text-paper"
-              onClick={() => {
-                setPersonMode(personMode === 'register' ? 'login' : 'register')
-                resetForm()
-              }}
-            >
-              {personMode === 'register' ? 'Hai già un account? Accedi' : 'Prima volta? Registrati'}
-            </button>
-            <button type="button" className="text-sm text-paper/40 hover:text-paper" onClick={goChoose}>
-              Torna alle scelte
-            </button>
-          </div>
-        </>
-      ) : null}
-
-      {step === 'smm-access' ? (
-        <>
-          <Brand />
-          <h1 className="font-display mt-2 text-4xl text-paper">Accesso Social Media Manager</h1>
-          <p className="mt-2 text-sm text-paper/65">Inserisci username e password dell’azienda.</p>
-          <form className="mt-6 space-y-3" onSubmit={onSmmCompanyAccess}>
-            <div>
-              <FieldLabel>Username azienda</FieldLabel>
-              <TextInput
-                required
-                autoFocus
-                value={companyName}
-                onChange={(e) => setCompanyName(e.target.value)}
-                placeholder="Username azienda"
-                autoComplete="username"
-              />
-            </div>
-            <div>
-              <FieldLabel>Password azienda</FieldLabel>
-              <TextInput
-                required
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password"
-                autoComplete="current-password"
-              />
-            </div>
-            {error ? <p className="text-sm text-red-300">{error}</p> : null}
-            <PrimaryButton type="submit" className="w-full" disabled={busy}>
-              {busy ? 'Attendi…' : 'Entra'}
-            </PrimaryButton>
-          </form>
-          <div className="mt-5">
-            <button type="button" className="text-sm text-paper/40 hover:text-paper" onClick={goChoose}>
-              Torna alle scelte
-            </button>
-          </div>
-        </>
-      ) : null}
-
-      {step === 'company' ? (
-        <>
-          <Brand />
-          <h1 className="font-display mt-2 text-4xl text-paper">Azienda</h1>
-          <p className="mt-2 text-sm text-paper/65">
-            {person ? `${roleLabel(person.role)}: ${person.name}. ` : ''}
-            {creatingCompany || companies.length === 0
-              ? 'Crea una nuova azienda.'
-              : 'Scegli un’azienda già esistente, oppure creane una nuova.'}
-          </p>
-          {creatingCompany || companies.length === 0 ? (
-            <form className="mt-6 space-y-3" onSubmit={onCreateCompany}>
-              <div>
-                <FieldLabel>Nome azienda</FieldLabel>
-                <TextInput
-                  required
-                  autoFocus
-                  value={companyName}
-                  onChange={(e) => setCompanyName(e.target.value)}
-                  placeholder="Nome azienda"
-                />
-              </div>
-              <div>
-                <FieldLabel>Password azienda</FieldLabel>
-                <TextInput
-                  required
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Password"
-                  autoComplete="new-password"
-                />
-              </div>
-              {error ? <p className="text-sm text-red-300">{error}</p> : null}
-              <PrimaryButton type="submit" className="w-full" disabled={busy}>
-                {busy ? 'Attendi…' : 'Crea e entra'}
-              </PrimaryButton>
-            </form>
-          ) : (
-            <form className="mt-6 space-y-3" onSubmit={onJoinCompany}>
-              <div>
-                <FieldLabel>Azienda</FieldLabel>
-                <Select required value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
-                  {companies.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div>
-                <FieldLabel>Password azienda</FieldLabel>
-                <TextInput
-                  required
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Password"
-                  autoComplete="current-password"
-                />
-              </div>
-              {error ? <p className="text-sm text-red-300">{error}</p> : null}
-              <PrimaryButton type="submit" className="w-full" disabled={busy}>
-                {busy ? 'Attendi…' : 'Entra'}
-              </PrimaryButton>
-            </form>
-          )}
-          <div className="mt-5 flex flex-col gap-2">
-            {companies.length > 0 && !creatingCompany ? (
-              <button
-                type="button"
-                className="text-sm font-semibold text-paper/55 hover:text-paper"
-                onClick={() => {
-                  setCreatingCompany(true)
-                  resetForm()
-                }}
-              >
-                Crea una nuova azienda
-              </button>
-            ) : null}
-            {creatingCompany && companies.length > 0 ? (
-              <button
-                type="button"
-                className="text-sm font-semibold text-paper/55 hover:text-paper"
-                onClick={() => {
-                  setCreatingCompany(false)
-                  setCompanyId(companies[0]?.id ?? '')
-                  resetForm()
-                }}
-              >
-                Scegli un’azienda già esistente
-              </button>
-            ) : null}
-            <button type="button" className="text-sm text-paper/40 hover:text-paper" onClick={goChoose}>
-              Torna alle scelte
-            </button>
-          </div>
-        </>
-      ) : null}
-
-      {step === 'create-company' ? (
-        <>
-          <Brand />
-          <h1 className="font-display mt-2 text-4xl text-paper">Crea azienda</h1>
-          <p className="mt-2 text-sm text-paper/65">Apri un nuovo spazio per i caricamenti.</p>
-          <form className="mt-6 space-y-3" onSubmit={onCreateCompany}>
-            <div>
-              <FieldLabel>Nome azienda</FieldLabel>
-              <TextInput
-                required
-                autoFocus
-                value={companyName}
-                onChange={(e) => setCompanyName(e.target.value)}
-                placeholder="Nome azienda"
-              />
-            </div>
-            <div>
-              <FieldLabel>Password</FieldLabel>
-              <TextInput
-                required
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password"
-                autoComplete="new-password"
-              />
-            </div>
-            {error ? <p className="text-sm text-red-300">{error}</p> : null}
-            <PrimaryButton type="submit" className="w-full" disabled={busy}>
-              {busy ? 'Attendi…' : 'Crea e entra'}
-            </PrimaryButton>
-          </form>
-          <div className="mt-5">
-            <button type="button" className="text-sm text-paper/40 hover:text-paper" onClick={goChoose}>
-              Torna alle scelte
-            </button>
-          </div>
-        </>
-      ) : null}
-    </Screen>
+    <Stage>
+      <h1 className="mb-6 text-3xl">Scegli una nuova password</h1>
+      <form onSubmit={submit} className="space-y-4">
+        <TextField label="Nuova password" type="password" required minLength={8} autoFocus autoComplete="new-password" hint="Almeno 8 caratteri." value={password} onChange={(e) => setPassword(e.target.value)} />
+        <FormError>{error}</FormError>
+        <Button type="submit" look="main" className="w-full" disabled={busy}>Salva password</Button>
+      </form>
+    </Stage>
   )
 }
 
-function Brand() {
-  return <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-ember-2">Regia</p>
-}
-
-function ChoiceCard({
-  icon,
-  title,
-  hint,
-  onClick,
-}: {
-  icon: ReactNode
-  title: string
-  hint: string
-  onClick: () => void
-}) {
+export function NotConfiguredPage() {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex w-full items-start gap-3 rounded-2xl border border-white/10 bg-paper/5 px-4 py-4 text-left transition hover:border-ember-2/50 hover:bg-paper/10"
-    >
-      <span className="mt-0.5 text-ember-2">{icon}</span>
-      <span>
-        <span className="block font-semibold text-paper">{title}</span>
-        <span className="mt-1 block text-sm text-paper/55">{hint}</span>
-      </span>
-    </button>
-  )
-}
-
-function Screen({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex min-h-full items-center justify-center bg-ink px-4 py-10">
-      <div className="w-full max-w-md">{children}</div>
-    </div>
+    <Stage>
+      <h1 className="text-3xl">Manca il collegamento al database</h1>
+      <p className="mt-3">Per usare Regia servono <code>VITE_SUPABASE_URL</code> e <code>VITE_SUPABASE_PUBLISHABLE_KEY</code>. Il README spiega dove trovarli. Per provarla sul tuo computer senza account: <code>npm run dev:local</code>.</p>
+    </Stage>
   )
 }

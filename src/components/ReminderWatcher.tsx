@@ -1,41 +1,43 @@
 import { useEffect, useRef } from 'react'
-import { useAuth } from '../auth'
-import { dueForReminder, sendReminderEmail } from '../reminders'
-import { useStore } from '../store'
+import { claimAndSend, dueForReminder } from '../reminders'
+import { useWorkspace } from '../workspace'
+
+const RETRY_MS = 15 * 60_000
 
 export function ReminderWatcher() {
-  const { company } = useAuth()
-  const { videos, updateVideo } = useStore()
-  const sending = useRef(new Set<string>())
+  const { contents, workspace, reload } = useWorkspace()
+  const latest = useRef({ contents, workspace })
+  const retryAt = useRef(new Map<string, number>())
 
   useEffect(() => {
-    if (!company) return
+    latest.current = { contents, workspace }
+  })
 
+  useEffect(() => {
+    let running = false
     async function tick() {
-      if (!company) return
-      for (const video of videos) {
-        if (!dueForReminder(video) || sending.current.has(video.id)) continue
-        sending.current.add(video.id)
+      const { contents, workspace } = latest.current
+      if (running || !workspace.reminder_email) return
+      running = true
+      for (const content of contents.filter((c) => dueForReminder(c))) {
+        if ((retryAt.current.get(content.id) ?? 0) > Date.now()) continue
+        retryAt.current.set(content.id, Date.now() + RETRY_MS)
         try {
-          await sendReminderEmail(video, company)
-          updateVideo(video.id, { reminderSent: true })
-        } catch {
-          sending.current.delete(video.id)
+          await claimAndSend(content, workspace.reminder_email, workspace.name)
+          await reload()
+        } catch (error) {
+          console.warn('Promemoria non inviato, riprovo tra 15 minuti', error)
         }
       }
+      running = false
     }
-
-    void tick()
+    const first = window.setTimeout(() => void tick(), 3000)
     const id = window.setInterval(() => void tick(), 60_000)
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void tick()
-    }
-    document.addEventListener('visibilitychange', onVisible)
     return () => {
+      window.clearTimeout(first)
       window.clearInterval(id)
-      document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [company, videos, updateVideo])
+  }, [reload])
 
   return null
 }

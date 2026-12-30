@@ -1,33 +1,53 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
-import { AuthProvider, useAuth } from './auth'
+import { isConfigured } from './backend'
 import { Layout } from './components/Layout'
-import { AuthPage } from './pages/AuthPage'
+import { Button, Loading } from './components/ui'
+import { AcceptInvitePage, AuthPage, FirstWorkspacePage, NewPasswordPage, NotConfiguredPage } from './pages/AuthPage'
 import { CalendarPage } from './pages/CalendarPage'
-import { StoreProvider } from './store'
+import { SettingsPage } from './pages/SettingsPage'
+import { TeamPage } from './pages/TeamPage'
+import { SessionProvider, useSession } from './session'
+import { ToastProvider } from './toast'
+import { WorkspaceProvider } from './workspace'
 
 const basename = import.meta.env.BASE_URL.replace(/\/$/, '')
 
 export default function App() {
+  if (!isConfigured) return <NotConfiguredPage />
   return (
-    <AuthProvider>
-      <StoreProvider>
+    <ToastProvider>
+      <SessionProvider>
         <BrowserRouter basename={basename}>
           <Gate />
         </BrowserRouter>
-      </StoreProvider>
-    </AuthProvider>
+      </SessionProvider>
+    </ToastProvider>
   )
 }
 
+function waiting(error: string | null, retry: () => void) {
+  if (!error) return <Loading />
+  return <Loading><span className="space-y-4"><span className="block font-semibold text-ink">{error}</span><Button onClick={retry}>Riprova</Button></span></Loading>
+}
+
 function Gate() {
-  const { company } = useAuth()
-  if (!company) return <AuthPage />
+  const { user, recovering, inviteToken, workspaces, workspace, loadError, refreshWorkspaces } = useSession()
+  if (user === undefined) return <Loading />
+  if (!user) return <AuthPage />
+  if (recovering) return <NewPasswordPage />
+  if (inviteToken) return <AcceptInvitePage key={inviteToken} token={inviteToken} />
+  if (!workspaces) return waiting(loadError, () => void refreshWorkspaces())
+  if (!workspace) return <FirstWorkspacePage />
   return (
-    <Routes>
-      <Route element={<Layout />}>
-        <Route index element={<CalendarPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Route>
-    </Routes>
+    <WorkspaceProvider key={workspace.id} workspace={workspace} fallback={waiting}>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<CalendarPage />} />
+          <Route path="team" element={<TeamPage />} />
+          <Route path="impostazioni" element={<SettingsPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </WorkspaceProvider>
   )
 }

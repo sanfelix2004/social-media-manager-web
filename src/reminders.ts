@@ -1,44 +1,53 @@
-import { format, parseISO } from 'date-fns'
-import { it } from 'date-fns/locale'
-import { KIND_META, PLATFORM_META, contentKind } from './lib'
-import type { Company, Video } from './types'
+import { must, supabase } from './backend'
+import { KIND_META, PLATFORM_META, longDate } from './lib'
+import type { Content } from './types'
 
-export const REMINDER_EMAIL = 'sanfelicefrancesco004@gmail.com'
 export const REMIND_BEFORE_MS = 2 * 60 * 60 * 1000
+const ENDPOINT = import.meta.env.VITE_REMINDER_ENDPOINT || 'https://formsubmit.co/ajax'
 
-export function dueForReminder(video: Video, now = Date.now()): boolean {
-  if (video.status === 'done' || video.reminderSent) return false
-  const at = Date.parse(video.scheduledAt)
-  if (Number.isNaN(at)) return false
-  const until = at - now
+export function dueForReminder(content: Content, now = Date.now()): boolean {
+  if (content.status === 'done' || content.reminder_sent_at) return false
+  const until = Date.parse(content.scheduled_at) - now
   return until > 0 && until <= REMIND_BEFORE_MS
 }
 
-export async function sendReminderEmail(video: Video, company: Company): Promise<void> {
-  const kind = KIND_META[contentKind(video.format)].label
-  const when = format(parseISO(video.scheduledAt), "EEEE d MMMM yyyy 'alle' HH:mm", { locale: it })
-  const platforms = video.platforms.map((p) => PLATFORM_META[p].label).join(', ')
-
-  const res = await fetch(`https://formsubmit.co/ajax/${REMINDER_EMAIL}`, {
+async function sendEmail(to: string, subject: string, fields: Record<string, string>) {
+  const res = await fetch(`${ENDPOINT}/${encodeURIComponent(to)}`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
-    body: JSON.stringify({
-      _subject: `Regia: tra 2 ore carica “${video.title}”`,
-      _template: 'box',
-      _captcha: 'false',
-      azienda: company.name,
-      contenuto: video.title,
-      tipo: kind,
-      quando: when,
-      piattaforme: platforms || '—',
-      messaggio: `Promemoria: tra poco devi caricare questo contenuto per ${company.name}.`,
-    }),
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ _subject: subject, _template: 'box', _captcha: 'false', ...fields }),
   })
+  // FormSubmit risponde 200 anche quando l'indirizzo va ancora attivato.
+  const body = (await res.json().catch(() => ({}))) as { success?: string | boolean; message?: string }
+  if (!res.ok || String(body.success) !== 'true') throw new Error(body.message ?? 'Invio non riuscito')
+}
 
-  if (!res.ok) {
-    throw new Error('Invio email non riuscito')
+export function sendTestEmail(to: string, workspaceName: string) {
+  return sendEmail(to, `Regia: prova promemoria per ${workspaceName}`, {
+    messaggio: 'Se leggi questa email, i promemoria funzionano.',
+  })
+}
+
+/**
+ * Prenota il promemoria nel database e poi lo invia: se più colleghi hanno l'app aperta,
+ * la prenotazione riesce a uno solo e parte una sola email.
+ */
+export async function claimAndSend(content: Content, to: string, workspaceName: string) {
+  const claimed = await must(
+    supabase.from('contents').update({ reminder_sent_at: new Date().toISOString() })
+      .eq('id', content.id).is('reminder_sent_at', null).select('id'),
+  )
+  if (claimed.length === 0) return
+  try {
+    await sendEmail(to, `Regia: alle ${longDate(content.scheduled_at).split(' alle ')[1]} esce “${content.title}”`, {
+      azienda: workspaceName,
+      contenuto: content.title,
+      tipo: KIND_META[content.kind].label,
+      quando: longDate(content.scheduled_at),
+      piattaforme: content.platforms.map((p) => PLATFORM_META[p].label).join(', ') || 'nessuna',
+    })
+  } catch (error) {
+    await supabase.from('contents').update({ reminder_sent_at: null }).eq('id', content.id)
+    throw error
   }
 }

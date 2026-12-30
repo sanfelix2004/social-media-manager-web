@@ -1,105 +1,141 @@
-import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, ButtonHTMLAttributes } from 'react'
-import { PLATFORM_META, STATUS_META } from '../lib'
-import type { Company, Platform, VideoStatus } from '../types'
+import { Check, CircleDashed, Clapperboard, Eye, Image, Smartphone, ThumbsUp, X, type LucideIcon } from 'lucide-react'
+import {
+  useEffect, useId, useRef,
+  type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes,
+} from 'react'
+import { initialsFrom, KIND_META, STATUS_META, textOn } from '../lib'
+import type { Kind, Status, Workspace } from '../types'
 
-export function CompanyMark({ company, size = 28 }: { company: Company; size?: number }) {
+type Look = 'main' | 'go' | 'plain' | 'quiet' | 'alarm'
+
+export function Button({ look = 'plain', className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { look?: Look }) {
+  return <button type="button" {...props} className={`btn btn-${look} ${className}`} />
+}
+
+export function IconButton({ label, className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
   return (
-    <span
-      className="inline-flex shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white"
-      style={{ width: size, height: size, background: company.color }}
-    >
-      {company.initials}
-    </span>
+    <button type="button" title={label} aria-label={label} {...props}
+      className={`inline-flex size-10 shrink-0 items-center justify-center rounded-md text-soft hover:bg-wash hover:text-ink disabled:opacity-40 ${className}`} />
   )
 }
 
-export function StatusBadge({ status }: { status: VideoStatus }) {
-  const meta = STATUS_META[status]
+export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: (id: string, hintId?: string) => ReactNode }) {
+  const id = useId()
   return (
-    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide ${meta.tone}`}>
-      {meta.label}
-    </span>
+    <div>
+      <label htmlFor={id} className="mb-1 block text-sm font-semibold">{label}</label>
+      {children(id, hint ? `${id}-hint` : undefined)}
+      {hint ? <p id={`${id}-hint`} className="mt-1 text-sm text-soft">{hint}</p> : null}
+    </div>
   )
 }
 
-export function PlatformDots({ platforms }: { platforms: Platform[] }) {
+export function TextField({ label, hint, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-0.5">
-      {platforms.map((p) => (
-        <span
-          key={p}
-          title={PLATFORM_META[p].label}
-          className="inline-flex h-4 min-w-4 items-center justify-center rounded-[4px] px-0.5 text-[8px] font-bold text-white"
-          style={{ background: PLATFORM_META[p].color }}
-        >
-          {PLATFORM_META[p].short}
-        </span>
-      ))}
-    </span>
+    <Field label={label} hint={hint}>
+      {(id, hintId) => <input id={id} aria-describedby={hintId} {...props} className={`field ${props.className ?? ''}`} />}
+    </Field>
   )
 }
 
-export function FieldLabel({ children }: { children: string }) {
-  return <label className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.14em] text-mute">{children}</label>
-}
-
-export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
+export function SelectField({ label, hint, ...props }: SelectHTMLAttributes<HTMLSelectElement> & { label: string; hint?: ReactNode }) {
   return (
-    <input
-      {...props}
-      className={`w-full rounded-lg border border-rule bg-paper-2 px-3 py-2 text-sm text-ink outline-none focus:border-ember ${props.className ?? ''}`}
-    />
+    <Field label={label} hint={hint}>
+      {(id, hintId) => <select id={id} aria-describedby={hintId} {...props} className={`field ${props.className ?? ''}`} />}
+    </Field>
   )
 }
 
-export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
-  return (
-    <select
-      {...props}
-      className={`w-full rounded-lg border border-rule bg-paper-2 px-3 py-2 text-sm text-ink outline-none focus:border-ember ${props.className ?? ''}`}
-    />
-  )
+export function FormError({ children }: { children: ReactNode }) {
+  return children ? <p role="alert" className="rounded-md bg-alarm-wash px-3 py-2 text-sm font-semibold text-alarm">{children}</p> : null
 }
 
-export function PrimaryButton(props: ButtonHTMLAttributes<HTMLButtonElement>) {
-  return (
-    <button
-      {...props}
-      className={`inline-flex items-center justify-center gap-2 rounded-full bg-ember px-4 py-2 text-sm font-semibold text-white hover:bg-ember-2 disabled:opacity-50 ${props.className ?? ''}`}
-    />
-  )
-}
-
-export function GhostButton(props: ButtonHTMLAttributes<HTMLButtonElement>) {
-  return (
-    <button
-      {...props}
-      className={`inline-flex items-center justify-center gap-2 rounded-full border border-rule bg-paper-2 px-3 py-1.5 text-sm font-medium text-ink hover:border-ink/30 ${props.className ?? ''}`}
-    />
-  )
-}
-
-export function Chip({
-  active,
-  color,
-  children,
-  onClick,
-}: {
-  active?: boolean
-  color?: string
+/** Finestra nativa: blocca lo sfondo, tiene il focus dentro e si chiude con Esc. */
+export function Dialog({ label, variant = 'modal', onClose, children }: {
+  label: string
+  variant?: 'modal' | 'sheet'
+  onClose: () => void
   children: ReactNode
-  onClick?: () => void
 }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const pressedBackdrop = useRef(false)
+  useEffect(() => {
+    const dialog = ref.current
+    dialog?.showModal()
+    // autoFocus di React agisce prima che la finestra sia visibile: qui serve un segno esplicito.
+    dialog?.querySelector<HTMLElement>('[data-autofocus]')?.focus()
+    return () => dialog?.close()
+  }, [])
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${
-        active ? 'border-ink bg-ink text-paper' : 'border-rule bg-paper-2 text-ink-soft hover:border-ink/30'
-      }`}
-    >
-      {color ? <span className="h-2 w-2 rounded-full" style={{ background: color }} /> : null}
+    <dialog ref={ref} aria-label={label} className={variant}
+      onCancel={(e) => { e.preventDefault(); onClose() }}
+      // Chiude solo se il clic è iniziato fuori: selezionare testo e uscire dal bordo non conta.
+      onMouseDown={(e) => { pressedBackdrop.current = e.target === ref.current }}
+      onClick={(e) => { if (e.target === ref.current && pressedBackdrop.current) onClose() }}>
       {children}
-    </button>
+    </dialog>
   )
+}
+
+export function DialogHeader({ title, onClose }: { title: string; onClose: () => void }) {
+  return (
+    <header className="flex items-start justify-between gap-3 px-5 pt-5 pb-3">
+      <h2 className="min-w-0 pt-1.5 text-xl [overflow-wrap:anywhere]">{title}</h2>
+      <IconButton label="Chiudi" onClick={onClose}><X size={20} /></IconButton>
+    </header>
+  )
+}
+
+const AVATAR_COLORS = ['#2f5bff', '#d6248f', '#7a3ff2', '#0b7285', '#b3470b', '#101c16']
+
+export function Avatar({ id, name, size = 32 }: { id: string; name: string; size?: number }) {
+  const color = AVATAR_COLORS[[...id].reduce((sum, c) => sum + c.charCodeAt(0), 0) % AVATAR_COLORS.length]
+  return (
+    <span aria-hidden title={name} className="inline-flex shrink-0 items-center justify-center rounded-full font-bold text-white"
+      style={{ width: size, height: size, background: color, fontSize: size * 0.38 }}>
+      {initialsFrom(name)}
+    </span>
+  )
+}
+
+export function WorkspaceMark({ workspace, size = 32 }: { workspace: Pick<Workspace, 'name' | 'color'>; size?: number }) {
+  return (
+    <span aria-hidden className="inline-flex shrink-0 items-center justify-center rounded-md font-bold"
+      style={{ width: size, height: size, background: workspace.color, color: textOn(workspace.color), fontSize: size * 0.38 }}>
+      {initialsFrom(workspace.name)}
+    </span>
+  )
+}
+
+export const KIND_ICON: Record<Kind, LucideIcon> = { video: Clapperboard, post: Image, story: Smartphone }
+const STATUS_ICON: Record<Status, LucideIcon> = { todo: CircleDashed, review: Eye, approved: ThumbsUp, done: Check }
+const STATUS_LOOK: Record<Status, string> = {
+  todo: 'border border-[#b9c4bd] bg-white text-soft',
+  review: 'bg-amber text-ink',
+  approved: 'bg-chroma text-ink',
+  done: 'bg-ink text-white',
+}
+
+export function KindTile({ kind, className = '', size = 14 }: { kind: Kind; className?: string; size?: number }) {
+  const Icon = KIND_ICON[kind]
+  return (
+    <span className={`inline-flex shrink-0 items-center justify-center ${className}`}
+      style={{ background: KIND_META[kind].color, color: KIND_META[kind].on }}>
+      <Icon size={size} strokeWidth={2.2} role="img" aria-label={KIND_META[kind].label} />
+    </span>
+  )
+}
+
+export function StatusDot({ status, size = 18 }: { status: Status; size?: number }) {
+  const Icon = STATUS_ICON[status]
+  return (
+    <span role="img" aria-label={STATUS_META[status].label} title={STATUS_META[status].label}
+      className={`inline-flex shrink-0 items-center justify-center rounded-full ${STATUS_LOOK[status]}`} style={{ width: size, height: size }}>
+      <Icon size={size * 0.62} strokeWidth={2.8} />
+    </span>
+  )
+}
+
+export function Loading({ children = 'Carico…' }: { children?: ReactNode }) {
+  return <div role="status" className="flex h-full min-h-40 items-center justify-center p-6 text-center text-soft">{children}</div>
 }

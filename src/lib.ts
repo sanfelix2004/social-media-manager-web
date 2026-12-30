@@ -1,82 +1,81 @@
-import { format, isSameDay, parseISO, startOfWeek } from 'date-fns'
+import { format, isSameDay, isToday, isTomorrow, isYesterday, parseISO, startOfWeek } from 'date-fns'
 import { it } from 'date-fns/locale'
-import type { Format, Platform, Video, VideoStatus } from './types'
+import type { Content, ContentFields, Kind, Platform, Role, Status } from './types'
 
-export function uid(): string {
-  return crypto.randomUUID()
+export const PLATFORMS: Platform[] = ['instagram', 'tiktok', 'youtube', 'facebook', 'linkedin', 'x']
+export const PLATFORM_META: Record<Platform, { label: string; short: string }> = {
+  instagram: { label: 'Instagram', short: 'IG' },
+  tiktok: { label: 'TikTok', short: 'TT' },
+  youtube: { label: 'YouTube', short: 'YT' },
+  facebook: { label: 'Facebook', short: 'FB' },
+  linkedin: { label: 'LinkedIn', short: 'IN' },
+  x: { label: 'X', short: 'X' },
 }
 
-export const PLATFORM_META: Record<Platform, { label: string; short: string; color: string }> = {
-  instagram: { label: 'Instagram', short: 'IG', color: '#C13584' },
-  tiktok: { label: 'TikTok', short: 'TT', color: '#111111' },
-  youtube: { label: 'YouTube', short: 'YT', color: '#FF0000' },
-  facebook: { label: 'Facebook', short: 'FB', color: '#1877F2' },
-  linkedin: { label: 'LinkedIn', short: 'IN', color: '#0A66C2' },
-  x: { label: 'X', short: 'X', color: '#111111' },
+export const KINDS: Kind[] = ['video', 'post', 'story']
+/** `color` riempie, `on` è il testo leggibile sopra quel colore. */
+export const KIND_META: Record<Kind, { label: string; plural: string; color: string; on: string }> = {
+  video: { label: 'Video', plural: 'Video', color: '#2f5bff', on: '#ffffff' },
+  post: { label: 'Post', plural: 'Post', color: '#d6248f', on: '#ffffff' },
+  story: { label: 'Storia', plural: 'Storie', color: '#ffb800', on: '#101c16' },
 }
 
-export const STATUS_META: Record<VideoStatus, { label: string; tone: string }> = {
-  todo: { label: 'Da fare', tone: 'bg-amber-100 text-amber-900' },
-  done: { label: 'Caricato', tone: 'bg-zinc-800 text-white' },
+export const STATUSES: Status[] = ['todo', 'review', 'approved', 'done']
+export const STATUS_META: Record<Status, { label: string }> = {
+  todo: { label: 'Da fare' },
+  review: { label: 'Da approvare' },
+  approved: { label: 'Approvato' },
+  done: { label: 'Pubblicato' },
 }
 
-export type ContentKind = 'video' | 'post' | 'story'
-
-export function contentKind(format: Format): ContentKind {
-  if (format === 'story') return 'story'
-  if (format === 'post' || format === 'carousel') return 'post'
-  return 'video'
+export const ROLE_META: Record<Role, { label: string; can: string }> = {
+  owner: { label: 'Titolare', can: 'Fa tutto, compreso eliminare l’azienda.' },
+  admin: { label: 'Amministratore', can: 'Gestisce contenuti, persone e impostazioni.' },
+  editor: { label: 'Collaboratore', can: 'Crea, modifica e sposta i contenuti.' },
+  client: { label: 'Cliente', can: 'Guarda il calendario, commenta e approva. Non modifica.' },
 }
+export const canEdit = (role: Role) => role !== 'client'
+export const canManage = (role: Role) => role === 'owner' || role === 'admin'
 
-export function kindToFormat(kind: ContentKind): Format {
-  if (kind === 'story') return 'story'
-  if (kind === 'post') return 'post'
-  return 'reel'
+export const WORKSPACE_COLORS = ['#2f5bff', '#d6248f', '#ffb800', '#e5432d', '#7a3ff2', '#0097a7', '#101c16']
+
+/** Nero o bianco, quello che si legge meglio sopra `hex`. */
+export function textOn(hex: string): string {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.3 ? '#101c16' : '#ffffff'
 }
-
-export const KINDS: ContentKind[] = ['video', 'post', 'story']
-
-export const KIND_META: Record<ContentKind, { label: string; color: string; bg: string; text: string }> = {
-  video: { label: 'Video', color: '#d44512', bg: '#fce6dc', text: '#8a2608' },
-  post: { label: 'Post', color: '#1a7a72', bg: '#d8f1ee', text: '#0f4a45' },
-  story: { label: 'Storia', color: '#6d28d9', bg: '#ece4fb', text: '#4c1d95' },
-}
-
-export const KIND_CREATE_LABEL: Record<ContentKind, string> = {
-  video: 'Nuovo video',
-  post: 'Nuovo post',
-  story: 'Nuova storia',
-}
-
-export const COMPANY_COLORS = ['#d44512', '#1a7a72', '#6d28d9', '#1d4e89', '#b45309', '#be123c']
 
 export function initialsFrom(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((w) => w[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase()
+  const words = name.split(/\s+/).filter(Boolean)
+  return (words.length > 1 ? words[0][0] + words[1][0] : name.trim().slice(0, 2)).toUpperCase()
 }
 
-export function videoTime(video: Video): string {
-  return format(parseISO(video.scheduledAt), 'HH:mm')
+// ─── Date ───
+
+export const timeOf = (iso: string) => format(parseISO(iso), 'HH:mm')
+export const dayKey = (day: Date) => format(day, 'yyyy-MM-dd')
+export const monthTitle = (date: Date) => format(date, 'LLLL yyyy', { locale: it })
+export const weekStart = (date: Date) => startOfWeek(date, { weekStartsOn: 1 })
+export const longDate = (iso: string) => format(parseISO(iso), "EEEE d MMMM 'alle' HH:mm", { locale: it })
+
+export function dayTitle(day: Date): string {
+  const full = format(day, 'EEEE d MMMM', { locale: it })
+  if (isToday(day)) return `Oggi, ${full}`
+  if (isTomorrow(day)) return `Domani, ${full}`
+  if (isYesterday(day)) return `Ieri, ${full}`
+  return full
 }
 
-export function monthTitle(date: Date): string {
-  return format(date, 'LLLL yyyy', { locale: it })
+export function contentsOnDay(contents: Content[], day: Date): Content[] {
+  return contents.filter((c) => isSameDay(parseISO(c.scheduled_at), day)).sort(byDate)
 }
 
-export function videosOnDay(videos: Video[], day: Date): Video[] {
-  return videos
-    .filter((v) => isSameDay(parseISO(v.scheduledAt), day))
-    .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt))
-}
+export const byDate = (a: Content, b: Content) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at)
 
-export function weekStart(date: Date): Date {
-  return startOfWeek(date, { weekStartsOn: 1 })
-}
+export const isLate = (c: Content, now = Date.now()) => c.status !== 'done' && Date.parse(c.scheduled_at) < now
 
 export function keepTime(fromIso: string, ontoDay: Date): string {
   const from = parseISO(fromIso)
@@ -85,12 +84,63 @@ export function keepTime(fromIso: string, ontoDay: Date): string {
   return next.toISOString()
 }
 
+/** Ora proposta per un contenuto nuovo: le 10, o la prossima ora intera se oggi le 10 sono passate. */
+export function defaultTime(day: Date, now = new Date()): string {
+  const when = new Date(day)
+  when.setHours(10, 0, 0, 0)
+  if (isSameDay(day, now) && when <= now) {
+    when.setHours(now.getHours() + 1)
+    if (!isSameDay(when, now)) when.setTime(now.getTime())
+  }
+  return when.toISOString()
+}
+
+// ─── Contenuti ───
+
+export const FIELD_KEYS = [
+  'title', 'kind', 'platforms', 'status', 'scheduled_at', 'caption', 'link', 'assignee_id',
+] as const satisfies (keyof ContentFields)[]
+
+export function defaultPlatforms(kind: Kind): Platform[] {
+  if (kind === 'story') return ['instagram']
+  return kind === 'post' ? ['instagram', 'facebook'] : ['instagram', 'tiktok']
+}
+
+export function blankContent(day: Date, kind: Kind = 'video'): ContentFields {
+  return {
+    title: '', kind, platforms: defaultPlatforms(kind), status: 'todo',
+    scheduled_at: defaultTime(day), caption: '', link: '', assignee_id: null,
+  }
+}
+
+export function fieldsOf(content: ContentFields): ContentFields {
+  return Object.fromEntries(FIELD_KEYS.map((k) => [k, content[k]])) as ContentFields
+}
+
+/** Copia per un altro giorno: riparte da "Da fare". */
+export function cloneOnto(content: ContentFields, day: Date): ContentFields {
+  return { ...fieldsOf(content), status: 'todo', scheduled_at: keepTime(content.scheduled_at, day) }
+}
+
+/** Solo i campi cambiati: due persone sullo stesso contenuto non si sovrascrivono a vicenda. */
+export function changedFields(before: ContentFields, after: ContentFields): Partial<ContentFields> {
+  return Object.fromEntries(
+    FIELD_KEYS.filter((k) => {
+      if (k === 'scheduled_at') return Date.parse(before[k]) !== Date.parse(after[k])
+      if (k === 'platforms') return [...before[k]].sort().join() !== [...after[k]].sort().join()
+      return before[k] !== after[k]
+    }).map((k) => [k, after[k]]),
+  )
+}
+
+// ─── Suggerimenti dal titolo ───
+
 export function foldTitle(value: string): string {
   return value
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/gi, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
     .trim()
 }
 
@@ -105,48 +155,23 @@ export function titleScore(query: string, title: string): number {
   const qWords = q.split(' ').filter((w) => w.length >= 2)
   if (qWords.length === 0) return 0
   const tWords = t.split(' ')
-  let hits = 0
-  for (const w of qWords) {
-    if (tWords.some((tw) => tw === w || tw.startsWith(w) || (w.length >= 4 && w.startsWith(tw)))) hits += 1
-  }
-  if (hits === 0) return 0
-  return Math.round(40 + (hits / qWords.length) * 30)
+  const hits = qWords.filter((w) => tWords.some((tw) => tw.startsWith(w) || (w.length >= 4 && tw.length >= 3 && w.startsWith(tw))))
+  return hits.length === 0 ? 0 : Math.round(40 + (hits.length / qWords.length) * 30)
 }
 
-export function matchExistingVideos(
-  videos: Video[],
-  query: string,
-  options?: { excludeId?: string; preferKind?: ContentKind },
-): Video[] {
-  const scored = videos
-    .filter((v) => v.id !== options?.excludeId && v.title.trim())
-    .map((v) => {
-      let score = titleScore(query, v.title)
-      if (score > 0 && options?.preferKind && contentKind(v.format) === options.preferKind) score += 8
-      return { v, score }
+export function similarContents(contents: Content[], query: string, preferKind: Kind): Content[] {
+  const seen = new Set<string>()
+  return contents
+    .map((c) => {
+      const score = titleScore(query, c.title)
+      return { c, score: score > 0 && c.kind === preferKind ? score + 8 : score }
     })
     .filter((x) => x.score >= 40)
-    .sort((a, b) => b.score - a.score || b.v.scheduledAt.localeCompare(a.v.scheduledAt))
-
-  const seen = new Set<string>()
-  const unique: Video[] = []
-  for (const { v } of scored) {
-    const key = `${foldTitle(v.title)}:${contentKind(v.format)}:${[...v.platforms].sort().join(',')}`
-    if (seen.has(key)) continue
-    seen.add(key)
-    unique.push(v)
-    if (unique.length >= 5) break
-  }
-  return unique
-}
-
-export function cloneOntoDay(video: Video, day: Date): Video {
-  return {
-    ...video,
-    id: uid(),
-    platforms: [...video.platforms],
-    scheduledAt: keepTime(video.scheduledAt, day),
-    status: 'todo',
-    reminderSent: false,
-  }
+    .sort((a, b) => b.score - a.score || byDate(b.c, a.c))
+    .filter(({ c }) => {
+      const key = `${foldTitle(c.title)}:${c.kind}:${[...c.platforms].sort().join()}`
+      return seen.has(key) ? false : seen.add(key)
+    })
+    .slice(0, 4)
+    .map(({ c }) => c)
 }

@@ -1,23 +1,25 @@
 import { addDays, addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameDay, isSameMonth, isToday, parseISO, startOfMonth } from 'date-fns'
-import { ChevronLeft, ChevronRight, MessageCircle, Plus } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, MessageCircle, Plus } from 'lucide-react'
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ContentSheet } from '../components/ContentSheet'
-import { Avatar, Button, IconButton, KindTile, StatusDot } from '../components/ui'
+import { Avatar, Button, IconButton, KIND_ICON, KindTile, StatusDot, WorkspaceMark } from '../components/ui'
 import {
   blankContent, byDate, canEdit, cloneOnto, contentsOnDay, dayKey, dayTitle, isLate, keepTime, KIND_META, KINDS,
   monthTitle, PLATFORM_META, timeOf, weekStart,
 } from '../lib'
+import { CompanyScope, useData } from '../data'
 import { readLegacy } from '../legacy'
+import { useSession } from '../session'
 import { useToast } from '../toast'
-import type { Content, ContentFields, Kind } from '../types'
-import { useWorkspace } from '../workspace'
+import type { Company, Content, ContentFields, Kind } from '../types'
 
 type Focus = 'late' | 'review' | 'mine'
-type Open = { content: Content | null; initial: ContentFields; key: string }
+type Open = { content: Content | null; initial: ContentFields; companyId: string; key: string }
 
 const FOCUS_TITLE: Record<Focus, string> = { late: 'In ritardo', review: 'Da approvare', mine: 'Assegnati a me' }
 const WEEKDAYS = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom']
+const LAST_KEY = 'regia-last-company'
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
 
 function useIsPhone() {
@@ -33,10 +35,21 @@ function useIsPhone() {
 }
 
 export function CalendarPage() {
-  const { contents, comments, me, personName, addContents, updateContent } = useWorkspace()
+  const { contents: everything, companies, comments, me, personName, addContents, updateContent } = useData()
+  const { scope, setScope } = useSession()
   const toast = useToast()
   const phone = useIsPhone()
-  const editor = canEdit(me.role)
+  const single = scope ? companies.find((c) => c.id === scope) : companies.length === 1 ? companies[0] : undefined
+  /** Nel calendario totale ogni contenuto mostra di che azienda è. */
+  const total = !single
+  const byId = useMemo(() => new Map(companies.map((c) => [c.id, c])), [companies])
+  const editable = (single ? [single] : companies).filter((c) => canEdit(c.role))
+  const editor = editable.length > 0
+  const canTouch = (c: Content) => canEdit(byId.get(c.workspace_id)?.role ?? 'client')
+  const contents = useMemo(
+    () => everything.filter((c) => (single ? c.workspace_id === single.id : byId.has(c.workspace_id))),
+    [everything, single, byId],
+  )
   const [cursor, setCursor] = useState(() => new Date())
   const [view, setView] = useState<'month' | 'list'>('month')
   const [focus, setFocus] = useState<Focus | null>(null)
@@ -58,8 +71,8 @@ export function CalendarPage() {
   const groups = useMemo(() => ({
     late: contents.filter((c) => isLate(c, now)),
     review: contents.filter((c) => c.status === 'review'),
-    mine: contents.filter((c) => c.assignee_id === me.user_id && c.status !== 'done'),
-  }), [contents, me.user_id, now])
+    mine: contents.filter((c) => c.assignee_id === me.id && c.status !== 'done'),
+  }), [contents, me.id, now])
 
   const commentCount = useMemo(() => {
     const counts = new Map<string, number>()
@@ -75,17 +88,20 @@ export function CalendarPage() {
     end: endOfWeek(endOfMonth(cursor), { weekStartsOn: 1 }),
   }), [cursor])
 
-  const openContent = (content: Content) => setOpen({ content, initial: content, key: content.id })
-  const openNew = (day: Date, from?: ContentFields) =>
-    setOpen({ content: null, initial: from ?? blankContent(day, kind ?? 'video'), key: crypto.randomUUID() })
+  const openContent = (content: Content) => setOpen({ content, initial: content, companyId: content.workspace_id, key: content.id })
+  const openNew = (day: Date, from?: ContentFields, companyId?: string) => {
+    const last = localStorage.getItem(LAST_KEY)
+    const target = editable.find((c) => c.id === (companyId ?? last)) ?? editable[0]
+    setOpen({ content: null, initial: from ?? blankContent(day, kind ?? 'video'), companyId: target.id, key: crypto.randomUUID() })
+  }
   const newDay = () => (isSameMonth(cursor, new Date()) ? new Date() : startOfMonth(cursor))
 
   async function paste(content: Content, day: Date) {
-    if (await addContents([cloneOnto(content, day)])) toast(`Copiato in ${format(day, 'd/M')}`)
+    if (await addContents([{ ...cloneOnto(content, day), workspace_id: content.workspace_id }])) toast(`Copiato in ${format(day, 'd/M')}`)
   }
 
   function copy(content: Content) {
-    if (!editor) return
+    if (!canTouch(content)) return
     setCopied(content)
   }
 
@@ -100,7 +116,7 @@ export function CalendarPage() {
       else if (key === 'n' && !command && !e.altKey) { e.preventDefault(); openNew(hoverDay ?? newDay()) }
       else if (key === 'c' && command && !window.getSelection()?.toString()) {
         const content = contents.find((c) => c.id === hoverId)
-        if (content) { e.preventDefault(); setCopied(content) }
+        if (content && canTouch(content)) { e.preventDefault(); setCopied(content) }
       } else if (key === 'v' && command && copied && hoverDay) { e.preventDefault(); void paste(copied, hoverDay) }
     }
     window.addEventListener('keydown', onKey)
@@ -119,9 +135,11 @@ export function CalendarPage() {
   const openStillExists = !open?.content || contents.some((c) => c.id === open.content?.id)
 
   const card = (content: Content, wide: boolean) => (
-    <ContentCard key={content.id} content={content} wide={wide} late={isLate(content, now)} comments={commentCount.get(content.id) ?? 0}
+    <ContentCard key={content.id} content={content} company={total ? byId.get(content.workspace_id) : undefined} wide={wide} late={isLate(content, now)} comments={commentCount.get(content.id) ?? 0}
       assignee={content.assignee_id ? { id: content.assignee_id, name: personName(content.assignee_id) } : null}
-      draggable={editor && !wide} onOpen={() => openContent(content)} onCopy={() => copy(content)}
+      onPublished={wide && isLate(content, now) && canTouch(content)
+        ? () => void updateContent(content.id, { status: 'done' }).then((ok) => ok && toast(`“${content.title}” pubblicato`)) : undefined}
+      draggable={canTouch(content) && !wide} onOpen={() => openContent(content)} onCopy={() => copy(content)}
       onDrag={(on) => { setDrag(on ? content : null); if (!on) setOverDay(null) }} onHover={(on) => setHoverId(on ? content.id : null)} />
   )
 
@@ -156,7 +174,20 @@ export function CalendarPage() {
         ) : null}
       </header>
 
-      <div className="flex flex-wrap items-center gap-2 px-4 pb-4 md:px-6">
+      {companies.length > 1 ? (
+        <div role="group" aria-label="Azienda mostrata" className="strip mb-3 px-4 md:px-6">
+          <button type="button" aria-pressed={total} onClick={() => setScope(null)}
+            className={`min-h-11 rounded-md border px-3.5 font-semibold ${total ? 'border-ink bg-ink text-white' : 'border-[#b9c4bd] hover:bg-wash'}`}>Tutte</button>
+          {companies.map((c) => (
+            <button key={c.id} type="button" aria-pressed={single?.id === c.id} onClick={() => setScope(c.id)}
+              className={`flex min-h-11 items-center gap-2 rounded-md border py-1 pr-3.5 pl-1.5 font-semibold ${single?.id === c.id ? 'border-ink bg-ink text-white' : 'border-[#b9c4bd] hover:bg-wash'}`}>
+              <WorkspaceMark workspace={c} size={30} /> {c.name}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="strip px-4 pb-4 md:px-6">
         <FocusButton active={focus === 'late'} count={groups.late.length} label="In ritardo" alarm onClick={() => setFocus(focus === 'late' ? null : 'late')} />
         <FocusButton active={focus === 'review'} count={groups.review.length} label="Da approvare" onClick={() => setFocus(focus === 'review' ? null : 'review')} />
         {editor ? <FocusButton active={focus === 'mine'} count={groups.mine.length} label="Assegnati a me" onClick={() => setFocus(focus === 'mine' ? null : 'mine')} /> : null}
@@ -172,7 +203,7 @@ export function CalendarPage() {
       {editor && hasLegacy ? (
         <p className="mx-4 mb-4 rounded-md bg-chroma-wash px-4 py-3 md:mx-6">
           In questo browser ci sono aziende della vecchia versione di Regia.{' '}
-          <Link to="/impostazioni" className="font-semibold underline underline-offset-4">Importale dalle impostazioni</Link>
+          <Link to="/profilo" className="font-semibold underline underline-offset-4">Importale dal tuo profilo</Link>
         </p>
       ) : null}
 
@@ -234,10 +265,13 @@ export function CalendarPage() {
         </div>
       ) : null}
 
-      {open && openStillExists ? (
-        <ContentSheet key={open.key} content={contents.find((c) => c.id === open.content?.id) ?? null} initial={open.initial}
-          onClose={() => setOpen(null)}
-          onDuplicate={(from) => openNew(new Date(), cloneOnto(from, addDays(parseISO(from.scheduled_at), 7)))} />
+      {open && openStillExists && byId.has(open.companyId) ? (
+        <CompanyScope company={byId.get(open.companyId)!}>
+          <ContentSheet key={open.key} content={contents.find((c) => c.id === open.content?.id) ?? null} initial={open.initial}
+            companies={editable} onCompany={(companyId) => { localStorage.setItem(LAST_KEY, companyId); setOpen({ ...open, companyId }) }}
+            onClose={() => setOpen(null)}
+            onDuplicate={(from) => openNew(new Date(), cloneOnto(from, addDays(parseISO(from.scheduled_at), 7)), open.companyId)} />
+        </CompanyScope>
       ) : null}
     </>
   )
@@ -285,34 +319,45 @@ function ContentList({ contents, card, empty, now }: { contents: Content[]; card
   )
 }
 
-function ContentCard({ content, wide, late, comments, assignee, draggable, onOpen, onCopy, onDrag, onHover }: {
+function ContentCard({ content, company, wide, late, comments, assignee, draggable, onPublished, onOpen, onCopy, onDrag, onHover }: {
   content: Content
+  /** Presente nel calendario totale: la striscia a sinistra diventa quella dell'azienda. */
+  company?: Company
   wide: boolean
   late: boolean
   comments: number
   assignee: { id: string; name: string } | null
   draggable: boolean
+  /** Un tocco per chiudere un contenuto già uscito. */
+  onPublished?: () => void
   onOpen: () => void
   onCopy: () => void
   onDrag: (on: boolean) => void
   onHover: (on: boolean) => void
 }) {
   const done = content.status === 'done'
+  const Kind = KIND_ICON[content.kind]
   const style: CSSProperties = { borderColor: late ? 'var(--color-alarm)' : undefined }
-  return (
+  const card = (
     <button type="button" onClick={onOpen} draggable={draggable} style={style}
       onDragStart={(e) => { e.dataTransfer.effectAllowed = 'copyMove'; e.dataTransfer.setData('text/plain', content.title); onDrag(true) }}
       onDragEnd={() => onDrag(false)}
       onMouseEnter={() => onHover(true)} onMouseLeave={() => onHover(false)}
       onContextMenu={(e) => { if (draggable) { e.preventDefault(); onCopy() } }}
       className={`@container flex w-full min-w-0 items-stretch overflow-hidden rounded border border-line text-left hover:border-soft ${done ? 'bg-wash' : 'bg-white'}`}>
-      <KindTile kind={content.kind} className={`${wide ? 'w-11' : 'w-6 @max-[8rem]:w-1.5 @max-[8rem]:[&>svg]:hidden'} ${done ? 'opacity-50' : ''}`} size={wide ? 20 : 13} />
+      {company ? (
+        <span title={company.name} className={`flex shrink-0 items-center justify-center ${wide ? 'w-14' : 'w-7 @max-[8rem]:w-1.5 @max-[8rem]:[&>*]:hidden'} ${done ? 'opacity-50' : ''}`} style={{ background: company.color }}>
+          <WorkspaceMark workspace={company} size={wide ? 38 : 22} />
+        </span>
+      ) : <KindTile kind={content.kind} className={`${wide ? 'w-11' : 'w-6 @max-[8rem]:w-1.5 @max-[8rem]:[&>svg]:hidden'} ${done ? 'opacity-50' : ''}`} size={wide ? 20 : 13} />}
       <span className={`min-w-0 flex-1 ${wide ? 'px-3 py-2.5' : 'px-1.5 py-1'}`}>
         <span className={`font-semibold ${wide ? 'block [overflow-wrap:anywhere]' : 'line-clamp-2 text-[0.8125rem] leading-tight [overflow-wrap:anywhere]'} ${done ? 'text-soft' : ''}`}>{content.title}</span>
         <span className={`flex items-center gap-1.5 text-soft ${wide ? 'mt-0.5 text-sm' : 'text-xs'}`}>
+          {company ? <Kind size={wide ? 15 : 12} className="shrink-0" role="img" aria-label={KIND_META[content.kind].label} /> : null}
+          {company && wide ? <span className="truncate font-semibold">{company.name}</span> : null}
           <span className={`tabular-nums ${late ? 'font-semibold text-alarm' : ''}`}>{timeOf(content.scheduled_at)}</span>
           {wide && late ? <span className="shrink-0 font-semibold text-alarm">in ritardo</span> : null}
-          <span className="truncate">{content.platforms.map((p) => (wide ? PLATFORM_META[p].label : PLATFORM_META[p].short)).join(wide ? ', ' : ' ')}</span>
+          <span className={`truncate ${company && wide ? 'max-sm:hidden' : ''}`}>{content.platforms.map((p) => (wide ? PLATFORM_META[p].label : PLATFORM_META[p].short)).join(wide ? ', ' : ' ')}</span>
           {comments > 0 ? <span className="flex shrink-0 items-center gap-0.5" title="Commenti"><MessageCircle size={wide ? 14 : 11} />{comments}</span> : null}
         </span>
       </span>
@@ -321,5 +366,12 @@ function ContentCard({ content, wide, late, comments, assignee, draggable, onOpe
         <StatusDot status={content.status} size={wide ? 24 : 16} />
       </span>
     </button>
+  )
+  if (!onPublished) return card
+  return (
+    <div className="flex items-stretch gap-2">
+      {card}
+      <Button onClick={onPublished} className="shrink-0" aria-label={`Segna “${content.title}” come pubblicato`}><Check size={17} /> <span className="max-sm:hidden">È uscito</span></Button>
+    </div>
   )
 }

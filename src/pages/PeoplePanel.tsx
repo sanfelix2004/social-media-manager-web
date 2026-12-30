@@ -7,16 +7,17 @@ import { messageOf } from '../backend'
 import { canManage, ROLE_META } from '../lib'
 import { useToast } from '../toast'
 import type { Invite, Person, Role } from '../types'
-import { useWorkspace } from '../workspace'
+import { useCompany, useData } from '../data'
 
-export function TeamPage() {
-  const { workspace, me, people, invites, setRole, removePerson, revokeInvite, createInvite } = useWorkspace()
+export function PeoplePanel() {
+  const { company, me, people } = useCompany()
+  const { invites, setRole, removePerson, revokeInvite, createInvite } = useData()
   const toast = useToast()
   const [dialog, setDialog] = useState<{ existing?: Invite } | null>(null)
   const [removing, setRemoving] = useState<Person | null>(null)
   const [now] = useState(() => Date.now())
   const manager = canManage(me.role)
-  const waiting = invites.filter((i) => !i.accepted_at && !i.revoked_at).sort((a, b) => b.created_at.localeCompare(a.created_at))
+  const waiting = invites.filter((i) => i.workspace_id === company.id && !i.accepted_at && !i.revoked_at).sort((a, b) => b.created_at.localeCompare(a.created_at))
   const owners = people.filter((p) => p.role === 'owner').length
 
   // Stesse regole del database: qui servono solo a non mostrare comandi che verrebbero rifiutati.
@@ -25,12 +26,12 @@ export function TeamPage() {
     me.role === 'owner' ? (p.role === 'owner' && owners === 1 ? ['owner'] : ['owner', 'admin', 'editor', 'client']) : ['editor', 'client']
 
   async function changeRole(p: Person, role: Role) {
-    if (await setRole(p.user_id, role)) toast(`${p.name} ora è ${ROLE_META[role].label.toLowerCase()}`)
+    if (await setRole(company.id, p.user_id, role)) toast(`${p.name} ora è ${ROLE_META[role].label.toLowerCase()}`)
   }
 
   async function renew(invite: Invite) {
     try {
-      const fresh = await createInvite(invite.role, invite.label)
+      const fresh = await createInvite(company.id, invite.role, invite.label)
       await revokeInvite(invite.id)
       setDialog({ existing: fresh })
     } catch (error) {
@@ -39,9 +40,9 @@ export function TeamPage() {
   }
 
   return (
-    <div className="w-full max-w-4xl px-4 pt-4 pb-12 md:px-6">
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl md:text-[2rem]">Persone</h1>
+    <div className="w-full max-w-4xl">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg">Chi vede questo calendario</h2>
         {manager ? <Button look="main" onClick={() => setDialog({})}><UserPlus size={18} /> Invita una persona</Button> : null}
       </header>
 
@@ -106,13 +107,13 @@ export function TeamPage() {
         <Dialog label="Rimuovi persona" onClose={() => setRemoving(null)}>
           <DialogHeader title={`Rimuovere ${removing.name}?`} onClose={() => setRemoving(null)} />
           <div className="space-y-5 px-5 pb-5">
-            <p>Non vedrà più il calendario di {workspace.name}. I contenuti che ha creato restano; quelli assegnati a questa persona tornano senza assegnatario.</p>
+            <p>Non vedrà più il calendario di {company.name}. I contenuti che ha creato restano; quelli assegnati a questa persona tornano senza assegnatario.</p>
             <div className="flex justify-end gap-2">
               <Button data-autofocus onClick={() => setRemoving(null)}>Annulla</Button>
               <Button look="alarm" onClick={() => {
                 const p = removing
                 setRemoving(null)
-                void removePerson(p.user_id).then((ok) => ok && toast(`${p.name} non fa più parte dell’azienda`))
+                void removePerson(company.id, p.user_id).then((ok) => ok && toast(`${p.name} non fa più parte dell’azienda`))
               }}>Rimuovi</Button>
             </div>
           </div>

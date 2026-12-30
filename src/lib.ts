@@ -2,12 +2,13 @@ import { format, isSameDay, isToday, isTomorrow, isYesterday, parseISO, startOfW
 import { it } from 'date-fns/locale'
 import type { Content, ContentFields, Kind, Platform, Role, Status } from './types'
 
-export const PLATFORMS: Platform[] = ['instagram', 'tiktok', 'youtube', 'facebook', 'linkedin', 'x']
+export const PLATFORMS: Platform[] = ['instagram', 'tiktok', 'youtube', 'facebook', 'threads', 'linkedin', 'x']
 export const PLATFORM_META: Record<Platform, { label: string; short: string }> = {
   instagram: { label: 'Instagram', short: 'IG' },
   tiktok: { label: 'TikTok', short: 'TT' },
   youtube: { label: 'YouTube', short: 'YT' },
   facebook: { label: 'Facebook', short: 'FB' },
+  threads: { label: 'Threads', short: 'TH' },
   linkedin: { label: 'LinkedIn', short: 'IN' },
   x: { label: 'X', short: 'X' },
 }
@@ -29,7 +30,7 @@ export const STATUS_META: Record<Status, { label: string }> = {
 }
 
 export const ROLE_META: Record<Role, { label: string; can: string }> = {
-  owner: { label: 'Titolare', can: 'Fa tutto, compreso eliminare l’azienda.' },
+  owner: { label: 'Titolare', can: 'Fa tutto, vede gli incassi e può eliminare l’azienda.' },
   admin: { label: 'Amministratore', can: 'Gestisce contenuti, persone e impostazioni.' },
   editor: { label: 'Collaboratore', can: 'Crea, modifica e sposta i contenuti.' },
   client: { label: 'Cliente', can: 'Guarda il calendario, commenta e approva. Non modifica.' },
@@ -60,6 +61,13 @@ export const dayKey = (day: Date) => format(day, 'yyyy-MM-dd')
 export const monthTitle = (date: Date) => format(date, 'LLLL yyyy', { locale: it })
 export const weekStart = (date: Date) => startOfWeek(date, { weekStartsOn: 1 })
 export const longDate = (iso: string) => format(parseISO(iso), "EEEE d MMMM 'alle' HH:mm", { locale: it })
+
+/** "oggi alle 18:40", "ven 8 gen alle 18:40". */
+export function shortWhen(iso: string): string {
+  const day = parseISO(iso)
+  const name = isToday(day) ? 'oggi' : isTomorrow(day) ? 'domani' : format(day, 'EEE d MMM', { locale: it })
+  return `${name} alle ${format(day, 'HH:mm')}`
+}
 
 export function dayTitle(day: Date): string {
   const full = format(day, 'EEEE d MMMM', { locale: it })

@@ -98,7 +98,10 @@ export function Avatar({ id, name, size = 32 }: { id: string; name: string; size
   )
 }
 
-export function WorkspaceMark({ workspace, size = 32 }: { workspace: Pick<Workspace, 'name' | 'color'>; size?: number }) {
+export function WorkspaceMark({ workspace, size = 32 }: { workspace: Pick<Workspace, 'name' | 'color'> & { logo?: string | null }; size?: number }) {
+  if (workspace.logo) {
+    return <img src={workspace.logo} alt="" width={size} height={size} className="shrink-0 rounded-md border border-line bg-white object-contain" style={{ width: size, height: size }} />
+  }
   return (
     <span aria-hidden className="inline-flex shrink-0 items-center justify-center rounded-md font-bold"
       style={{ width: size, height: size, background: workspace.color, color: textOn(workspace.color), fontSize: size * 0.38 }}>

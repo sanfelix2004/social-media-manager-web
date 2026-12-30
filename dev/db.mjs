@@ -27,7 +27,11 @@ alter default privileges in schema public grant execute on functions to anon, au
 `
 
 export async function openDb(dataDir) {
-  const db = await PGlite.create(dataDir)
+  const db = await PGlite.create({
+    dataDir,
+    // Come la API di Supabase: una data senza ora resta testo, senza fusi orari di mezzo.
+    parsers: { 1082: (value) => value },
+  })
   const { rows } = await db.query("select 1 from pg_roles where rolname = 'authenticated'")
   if (rows.length === 0) await db.exec(BOOTSTRAP)
   // I database locali nati prima di questo registro avevano solo la prima migrazione.

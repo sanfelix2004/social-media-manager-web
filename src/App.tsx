@@ -2,13 +2,15 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { isConfigured, supabase } from './backend'
 import { Layout } from './components/Layout'
 import { Button, Loading } from './components/ui'
+import { DataProvider } from './data'
 import { AcceptInvitePage, AuthPage, FirstWorkspacePage, NewPasswordPage, NotConfiguredPage } from './pages/AuthPage'
 import { CalendarPage } from './pages/CalendarPage'
-import { SettingsPage } from './pages/SettingsPage'
-import { TeamPage } from './pages/TeamPage'
+import { CompaniesPage } from './pages/CompaniesPage'
+import { CompanyPage } from './pages/CompanyPage'
+import { IncomePage } from './pages/IncomePage'
+import { ProfilePage } from './pages/ProfilePage'
 import { SessionProvider, useSession } from './session'
 import { ToastProvider } from './toast'
-import { WorkspaceProvider } from './workspace'
 
 const basename = import.meta.env.BASE_URL.replace(/\/$/, '')
 
@@ -31,23 +33,28 @@ function waiting(error: string | null, retry: () => void) {
 }
 
 function Gate() {
-  const { user, recovering, inviteToken, workspaces, workspace, loadError, refreshWorkspaces } = useSession()
+  const { user, recovering, inviteToken, workspaces, loadError, refreshWorkspaces } = useSession()
   if (user === undefined) return <Loading />
   if (!user) return <AuthPage />
   if (recovering) return <NewPasswordPage />
   if (inviteToken) return <AcceptInvitePage key={inviteToken} token={inviteToken} />
   if (!workspaces) return waiting(loadError, () => void refreshWorkspaces())
-  if (!workspace) return <FirstWorkspacePage />
+  if (workspaces.length === 0) return <FirstWorkspacePage />
   return (
-    <WorkspaceProvider key={workspace.id} workspace={workspace} fallback={waiting}>
+    <DataProvider key={user.id} fallback={waiting}>
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<CalendarPage />} />
-          <Route path="team" element={<TeamPage />} />
-          <Route path="impostazioni" element={<SettingsPage />} />
+          <Route path="aziende" element={<CompaniesPage />} />
+          <Route path="azienda" element={<CompanyPage />} />
+          <Route path="incassi" element={<IncomePage />} />
+          <Route path="profilo" element={<ProfilePage />} />
+          {/* Indirizzi della versione precedente. */}
+          <Route path="team" element={<Navigate to="/aziende" replace />} />
+          <Route path="impostazioni" element={<Navigate to="/aziende" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
-    </WorkspaceProvider>
+    </DataProvider>
   )
 }

@@ -14,7 +14,7 @@ npx vite build --base=/smm/ --outDir "$WORK/smm" --emptyOutDir
 
 # GitHub Pages non conosce le pagine interne dell'app: ognuna ha la sua copia,
 # così si possono ricaricare senza finire sulla pagina 404 del sito principale.
-for pagina in team impostazioni; do
+for pagina in aziende azienda incassi profilo team impostazioni; do
   mkdir -p "$WORK/smm/$pagina"
   cp "$WORK/smm/index.html" "$WORK/smm/$pagina/index.html"
 done

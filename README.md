@@ -10,7 +10,9 @@ Il vecchio indirizzo, [sanfelix2004.github.io/social-media-manager-web](https://
 scripts/pubblica-smm.sh
 ```
 
-- Più aziende, ognuna con il suo calendario e le sue persone.
+- Più aziende, ognuna con logo, referente, calendario e persone.
+- Calendario di tutte le aziende insieme, o di una sola.
+- Incassi: compenso fisso con scadenze automatiche, entrate singole, ritardi e grafico dell'anno. Li vede solo il titolare.
 - Inviti con un link monouso da mandare su WhatsApp, email o dove vuoi. Scade dopo 7 giorni e si può annullare.
 - Video, post e storie con testo, link al materiale, assegnatario, stato e commenti.
 - Il cliente approva o chiede modifiche dal telefono.
@@ -18,8 +20,8 @@ scripts/pubblica-smm.sh
 
 | Ruolo | Può |
 | --- | --- |
-| Titolare | Tutto, compreso eliminare l'azienda |
-| Amministratore | Contenuti, impostazioni, collaboratori e clienti |
+| Titolare | Tutto, compresi gli incassi ed eliminare l'azienda |
+| Amministratore | Contenuti, dati dell'azienda, collaboratori e clienti |
 | Collaboratore | Creare, modificare e spostare i contenuti |
 | Cliente | Guardare, commentare, approvare |
 
@@ -35,7 +37,7 @@ npm run dev:local
 ```
 
 Apri <http://localhost:5173/social-media-manager-web/>. I dati restano nella cartella `.local-db`: cancellala per ripartire da zero.
-I promemoria non vengono spediti, in Impostazioni risultano non attivi e il link per la nuova password compare nel terminale. Il tempo reale in locale non c'è: gli altri vedono le modifiche entro 30 secondi.
+I promemoria non vengono spediti, nella scheda dell'azienda risultano non attivi e il link per la nuova password compare nel terminale. Il tempo reale in locale non c'è: gli altri vedono le modifiche entro 30 secondi.
 
 ## Metterla online
 
@@ -59,7 +61,7 @@ update private.reminder_config set function_url = 'https://<progetto>.supabase.c
 insert into private.mail_senders select id from public.profiles where email = '<email dell''account>';
 ```
 
-4. In **Impostazioni** scrivi gli indirizzi e premi *Manda una prova a te*.
+4. In **Aziende**, nella scheda *Dati*, scrivi gli indirizzi e premi *Manda una prova a te*.
 
 ## Comandi
 

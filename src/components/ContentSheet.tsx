@@ -6,25 +6,29 @@ import {
   similarContents, STATUS_META, STATUSES,
 } from '../lib'
 import { useToast } from '../toast'
-import type { Content, ContentFields, Platform } from '../types'
-import { useWorkspace } from '../workspace'
-import { Avatar, Button, Dialog, DialogHeader, Field, KIND_ICON, KindTile, SelectField, StatusDot, TextField } from './ui'
+import type { Company, Content, ContentFields, Platform } from '../types'
+import { useCompany, useData } from '../data'
+import { Avatar, Button, Dialog, DialogHeader, Field, KIND_ICON, KindTile, SelectField, StatusDot, TextField, WorkspaceMark } from './ui'
 
 type Props = {
   /** Contenuto esistente, oppure null se è nuovo. */
   content: Content | null
   initial: ContentFields
+  /** Aziende tra cui scegliere per un contenuto nuovo. */
+  companies: Company[]
+  onCompany: (id: string) => void
   onClose: () => void
   onDuplicate: (from: ContentFields) => void
 }
 
 export function ContentSheet(props: Props) {
-  const { me } = useWorkspace()
+  const { me } = useCompany()
   return canEdit(me.role) ? <EditSheet {...props} /> : props.content ? <ReadSheet content={props.content} onClose={props.onClose} /> : null
 }
 
-function EditSheet({ content, initial, onClose, onDuplicate }: Props) {
-  const { contents, people, addContents, updateContent, deleteContent, personName } = useWorkspace()
+function EditSheet({ content, initial, companies, onCompany, onClose, onDuplicate }: Props) {
+  const { company, people } = useCompany()
+  const { contents, addContents, updateContent, deleteContent, personName } = useData()
   const toast = useToast()
   const [base] = useState(initial)
   const [draft, setDraft] = useState(initial)
@@ -47,8 +51,8 @@ function EditSheet({ content, initial, onClose, onDuplicate }: Props) {
   const dirty = Object.keys(changes).length > 0 || !validDate
 
   const matches = useMemo(
-    () => (content || !titleFocused ? [] : similarContents(contents, draft.title, draft.kind)),
-    [content, contents, draft.title, draft.kind, titleFocused],
+    () => (content || !titleFocused ? [] : similarContents(contents.filter((c) => c.workspace_id === company.id), draft.title, draft.kind)),
+    [content, contents, company.id, draft.title, draft.kind, titleFocused],
   )
 
   const set = <K extends keyof ContentFields>(key: K, value: ContentFields[K]) => setDraft((d) => ({ ...d, [key]: value }))
@@ -61,7 +65,7 @@ function EditSheet({ content, initial, onClose, onDuplicate }: Props) {
     e?.preventDefault()
     if (!next.title || !validDate) return
     setBusy(true)
-    const ok = content ? !dirty || (await updateContent(content.id, changes)) : await addContents([next])
+    const ok = content ? !dirty || (await updateContent(content.id, changes)) : await addContents([{ ...next, workspace_id: company.id }])
     if (!ok) return setBusy(false)
     toast(content ? 'Modifiche salvate' : 'Contenuto creato')
     onClose()
@@ -72,6 +76,19 @@ function EditSheet({ content, initial, onClose, onDuplicate }: Props) {
       <DialogHeader title={content ? 'Modifica contenuto' : 'Nuovo contenuto'} onClose={close} />
       <div className="flex-1 space-y-5 overflow-y-auto px-5 pt-1 pb-6">
         <form id="content-form" onSubmit={save} className="space-y-5">
+          {content ? <CompanyLine /> : companies.length > 1 ? (
+            <Choice legend="Azienda">
+              <div className="flex flex-wrap gap-2">
+                {companies.map((c) => (
+                  <button key={c.id} type="button" aria-pressed={c.id === company.id}
+                    onClick={() => { onCompany(c.id); set('assignee_id', null) }}
+                    className={`flex min-h-11 max-w-full items-center gap-2 rounded-md border py-1 pr-3 pl-1.5 text-sm font-semibold ${c.id === company.id ? 'border-ink ring-1 ring-ink' : 'border-[#b9c4bd] text-soft hover:bg-wash'}`}>
+                    <WorkspaceMark workspace={c} size={28} /> <span className="truncate">{c.name}</span>
+                  </button>
+                ))}
+              </div>
+            </Choice>
+          ) : <CompanyLine />}
           <div className="relative">
             <TextField label="Titolo" required maxLength={200} data-autofocus={content ? undefined : true} autoComplete="off" value={draft.title}
               onChange={(e) => set('title', e.target.value)} onFocus={() => setTitleFocused(true)} onBlur={() => setTitleFocused(false)}
@@ -200,7 +217,7 @@ function EditSheet({ content, initial, onClose, onDuplicate }: Props) {
 
 /** Quello che vede il cliente: niente campi, solo il contenuto e la sua risposta. */
 function ReadSheet({ content, onClose }: { content: Content; onClose: () => void }) {
-  const { reviewContent } = useWorkspace()
+  const { reviewContent } = useData()
   const toast = useToast()
   const [changing, setChanging] = useState(false)
   const [note, setNote] = useState('')
@@ -219,6 +236,7 @@ function ReadSheet({ content, onClose }: { content: Content; onClose: () => void
     <Dialog label={content.title} variant="sheet" onClose={onClose}>
       <DialogHeader title={content.title} onClose={onClose} />
       <div className="flex-1 space-y-5 overflow-y-auto px-5 pt-1 pb-6">
+        <CompanyLine />
         <div className="space-y-2">
           <p className="flex items-center gap-2.5"><KindTile kind={content.kind} className="size-6 rounded" />
             {KIND_META[content.kind].label}{content.platforms.length > 0 ? ` su ${content.platforms.map((p) => PLATFORM_META[p].label).join(', ')}` : ''}</p>
@@ -255,12 +273,18 @@ function ReadSheet({ content, onClose }: { content: Content; onClose: () => void
   )
 }
 
+function CompanyLine() {
+  const { company } = useCompany()
+  return <p className="flex items-center gap-2.5 font-semibold"><WorkspaceMark workspace={company} size={28} /> {company.name}</p>
+}
+
 function Choice({ legend, children }: { legend: string; children: ReactNode }) {
   return <fieldset><legend className="mb-1 text-sm font-semibold">{legend}</legend>{children}</fieldset>
 }
 
 function Comments({ contentId }: { contentId: string }) {
-  const { comments, me, personName, addComment, deleteComment } = useWorkspace()
+  const { me } = useCompany()
+  const { comments, personName, addComment, deleteComment } = useData()
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
   const list = comments.filter((c) => c.content_id === contentId).sort((a, b) => a.created_at.localeCompare(b.created_at))

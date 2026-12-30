@@ -55,14 +55,13 @@ export async function sendTestReminder(workspace: string) {
 
 const PAGE = 1000
 
-/** Supabase restituisce al massimo 1000 righe per volta: qui si leggono tutte. */
-export async function allRows<T>(table: string, workspaceId: string): Promise<T[]> {
+/** Supabase restituisce al massimo 1000 righe per volta: qui si leggono tutte, in ordine stabile. */
+export async function allRows<T>(table: string, ...keys: string[]): Promise<T[]> {
   const rows: T[] = []
   for (;;) {
-    const page = await must(
-      supabase.from(table).select('*').eq('workspace_id', workspaceId).order('id')
-        .range(rows.length, rows.length + PAGE - 1),
-    )
+    let query = supabase.from(table).select('*')
+    for (const key of keys.length > 0 ? keys : ['id']) query = query.order(key)
+    const page = await must(query.range(rows.length, rows.length + PAGE - 1))
     rows.push(...(page as T[]))
     if (page.length < PAGE) return rows
   }

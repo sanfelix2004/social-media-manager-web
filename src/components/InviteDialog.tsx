@@ -4,14 +4,15 @@ import { messageOf } from '../backend'
 import { ROLE_META } from '../lib'
 import { inviteLink } from '../session'
 import type { Invite } from '../types'
-import { useWorkspace } from '../workspace'
+import { useCompany, useData } from '../data'
 import { Button, Dialog, DialogHeader, FormError, TextField } from './ui'
 
 const looksLikeEmail = (s: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s)
 
 /** Senza `existing` crea l'invito; con `existing` apre direttamente la condivisione. */
 export function InviteDialog({ existing, onClose }: { existing?: Invite; onClose: () => void }) {
-  const { me, createInvite } = useWorkspace()
+  const { company, me } = useCompany()
+  const { createInvite } = useData()
   const [invite, setInvite] = useState(existing ?? null)
   const [role, setRole] = useState<Invite['role']>('editor')
   const [label, setLabel] = useState('')
@@ -24,7 +25,7 @@ export function InviteDialog({ existing, onClose }: { existing?: Invite; onClose
     setBusy(true)
     setError(null)
     try {
-      setInvite(await createInvite(role, label))
+      setInvite(await createInvite(company.id, role, label))
     } catch (err) {
       setError(messageOf(err))
     }
@@ -59,10 +60,10 @@ export function InviteDialog({ existing, onClose }: { existing?: Invite; onClose
 }
 
 function ShareInvite({ invite, onClose }: { invite: Invite; onClose: () => void }) {
-  const { workspace } = useWorkspace()
+  const { company } = useCompany()
   const [copied, setCopied] = useState(false)
   const link = inviteLink(invite.token)
-  const intro = `Ti invito su Regia, il calendario social di ${workspace.name}. Entra da qui:`
+  const intro = `Ti invito su Regia, il calendario social di ${company.name}. Entra da qui:`
   const message = `${intro}\n${link}`
   const to = looksLikeEmail(invite.label) ? encodeURIComponent(invite.label) : ''
 
@@ -85,7 +86,7 @@ function ShareInvite({ invite, onClose }: { invite: Invite; onClose: () => void 
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
         <a className="btn btn-go" target="_blank" rel="noopener noreferrer" href={`https://wa.me/?text=${encodeURIComponent(message)}`}><MessageCircle size={17} /> WhatsApp</a>
-        <a className="btn btn-plain" href={`mailto:${to}?subject=${encodeURIComponent(`Invito al calendario di ${workspace.name}`)}&body=${encodeURIComponent(message)}`}><Mail size={17} /> Email</a>
+        <a className="btn btn-plain" href={`mailto:${to}?subject=${encodeURIComponent(`Invito al calendario di ${company.name}`)}&body=${encodeURIComponent(message)}`}><Mail size={17} /> Email</a>
         {'share' in navigator ? (
           <Button className="sm:col-span-2" onClick={() => void navigator.share({ title: 'Invito su Regia', text: intro, url: link }).catch(() => {})}><Share2 size={17} /> Altre app</Button>
         ) : null}

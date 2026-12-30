@@ -11,7 +11,7 @@ export type Reminder = {
 const SITE = 'https://vato24.it/smm/'
 const KINDS: Record<string, string> = { video: 'Video', post: 'Post', story: 'Storia' }
 const PLATFORMS: Record<string, string> = {
-  instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', facebook: 'Facebook', linkedin: 'LinkedIn', x: 'X',
+  instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', facebook: 'Facebook', threads: 'Threads', linkedin: 'LinkedIn', x: 'X',
 }
 
 const when = (iso: string, options: Intl.DateTimeFormatOptions) =>

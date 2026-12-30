@@ -162,7 +162,7 @@ function InviteCard({ token }: { token: string }) {
 
 /** Accesso già fatto e un invito in mano: conferma esplicita, così si vede con quale account si entra. */
 export function AcceptInvitePage({ token }: { token: string }) {
-  const { user, acceptInvite, dropInvite, signOut, selectWorkspace } = useSession()
+  const { user, acceptInvite, dropInvite, signOut, setScope } = useSession()
   const status = useInvitePreview(token)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -194,7 +194,7 @@ export function AcceptInvitePage({ token }: { token: string }) {
           <div className="mt-6 space-y-3">
             <FormError>{error}</FormError>
             {already
-              ? <Button look="main" className="w-full" onClick={() => { selectWorkspace(already); dropInvite() }}>Apri il calendario</Button>
+              ? <Button look="main" className="w-full" onClick={() => { setScope(already); dropInvite() }}>Apri il calendario</Button>
               : <Button look="main" className="w-full" disabled={busy} onClick={() => void accept()}>{busy ? 'Entro…' : 'Accetta l’invito'}</Button>}
             {already ? null : <Button className="w-full" onClick={dropInvite}>Non ora</Button>}
           </div>

@@ -5,7 +5,7 @@ import { markImported, markStarted, readLegacy, startedWorkspace } from './legac
 import { WORKSPACE_COLORS } from './lib'
 import type { Workspace } from './types'
 
-const ACTIVE_KEY = 'regia-active-workspace'
+const SCOPE_KEY = 'regia-scope'
 const INVITE_KEY = 'regia-pending-invite'
 
 /** Il codice viaggia dopo il #: il browser non lo manda a nessun server. */
@@ -28,13 +28,14 @@ type SessionCtx = {
   /** undefined: ancora in caricamento. */
   user: User | null | undefined
   workspaces: Workspace[] | undefined
-  workspace: Workspace | null
+  /** L'azienda mostrata nel calendario; null: tutte insieme. */
+  scope: string | null
+  setScope: (id: string | null) => void
   loadError: string | null
   inviteToken: string | null
   recovering: boolean
   finishRecovery: () => void
   dropInvite: () => void
-  selectWorkspace: (id: string) => void
   refreshWorkspaces: () => Promise<void>
   createWorkspace: (name: string, color: string) => Promise<string>
   /** Crea un'azienda per ognuna di quelle rimaste nel browser, con i suoi contenuti. */
@@ -48,7 +49,7 @@ const SessionContext = createContext<SessionCtx | null>(null)
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null | undefined>(undefined)
   const [loaded, setLoaded] = useState<{ userId: string; list: Workspace[] } | null>(null)
-  const [activeId, setActiveId] = useState(() => localStorage.getItem(ACTIVE_KEY))
+  const [scope, setScopeState] = useState(() => localStorage.getItem(SCOPE_KEY))
   const [inviteToken, setInviteToken] = useState(initialInvite)
   const [recovering, setRecovering] = useState(openedFromRecovery)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -99,9 +100,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<SessionCtx>(() => {
     const workspaces = loaded && loaded.userId === userId ? loaded.list : undefined
-    const selectWorkspace = (id: string) => {
-      localStorage.setItem(ACTIVE_KEY, id)
-      setActiveId(id)
+    const setScope = (id: string | null) => {
+      if (id) localStorage.setItem(SCOPE_KEY, id)
+      else localStorage.removeItem(SCOPE_KEY)
+      setScopeState(id)
     }
     const dropInvite = () => {
       localStorage.removeItem(INVITE_KEY)
@@ -110,22 +112,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return {
       user,
       workspaces,
-      workspace: workspaces?.find((w) => w.id === activeId) ?? workspaces?.[0] ?? null,
+      scope: workspaces?.some((w) => w.id === scope) ? scope : null,
+      setScope,
       loadError,
       inviteToken,
       recovering,
       finishRecovery: () => setRecovering(false),
       dropInvite,
-      selectWorkspace,
       refreshWorkspaces,
       createWorkspace: async (name, color) => {
         const id = (await must(supabase.rpc('create_workspace', { ws_name: name, ws_color: color }))) as string
         await refreshWorkspaces()
-        selectWorkspace(id)
         return id
       },
       importLegacy: async () => {
-        let first: string | null = null
         try {
           for (const [i, company] of readLegacy().entries()) {
             let id = startedWorkspace(company.id)
@@ -142,18 +142,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
               await must(supabase.from('contents').insert(company.contents.map((c) => ({ ...c, workspace_id }))).select('id'))
             }
             markImported(company.id)
-            first ??= id
           }
         } finally {
           // Solo alla fine: appena esiste un'azienda, la pagina che ha avviato l'importazione sparisce.
           await refreshWorkspaces()
-          if (first) selectWorkspace(first)
+          setScope(null)
         }
       },
       acceptInvite: async (token) => {
         const id = (await must(supabase.rpc('accept_invite', { invite_token: token }))) as string
         await refreshWorkspaces()
-        selectWorkspace(id)
+        setScope(id)
         dropInvite()
       },
       signOut: async () => {
@@ -161,7 +160,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         await supabase.auth.signOut({ scope: 'local' })
       },
     }
-  }, [user, userId, loaded, activeId, inviteToken, recovering, loadError, refreshWorkspaces])
+  }, [user, userId, loaded, scope, inviteToken, recovering, loadError, refreshWorkspaces])
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }

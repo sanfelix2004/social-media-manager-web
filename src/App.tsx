@@ -1,5 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
-import { isConfigured } from './backend'
+import { isConfigured, supabase } from './backend'
 import { Layout } from './components/Layout'
 import { Button, Loading } from './components/ui'
 import { AcceptInvitePage, AuthPage, FirstWorkspacePage, NewPasswordPage, NotConfiguredPage } from './pages/AuthPage'
@@ -27,7 +27,7 @@ export default function App() {
 
 function waiting(error: string | null, retry: () => void) {
   if (!error) return <Loading />
-  return <Loading><span className="space-y-4"><span className="block font-semibold text-ink">{error}</span><Button onClick={retry}>Riprova</Button></span></Loading>
+  return <Loading><span className="space-y-4"><span className="block font-semibold text-ink">{error}</span><span className="flex justify-center gap-2"><Button onClick={retry}>Riprova</Button><Button look="quiet" onClick={() => void supabase.auth.signOut({ scope: 'local' })}>Esci</Button></span></span></Loading>
 }
 
 function Gate() {

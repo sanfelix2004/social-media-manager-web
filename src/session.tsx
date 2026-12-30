@@ -68,8 +68,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const userId = user?.id
   const refreshWorkspaces = useCallback(async () => {
     if (!userId) return
+    const read = () => must(supabase.from('workspaces').select('*').order('created_at'))
     try {
-      const list = await must(supabase.from('workspaces').select('*').order('created_at'))
+      const list = await read().catch(async (error: { code?: string }) => {
+        if (!error.code?.startsWith('PGRST30')) throw error
+        // Accesso non più valido: si prova a rinnovarlo, altrimenti si torna al login.
+        const { error: expired } = await supabase.auth.refreshSession()
+        if (!expired) return read()
+        await supabase.auth.signOut({ scope: 'local' })
+        return null
+      })
+      if (!list) return
       const next = { userId, list: list as Workspace[] }
       // Niente di nuovo, stesso oggetto: evita di ridisegnare tutto a ogni controllo.
       setLoaded((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next))

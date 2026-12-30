@@ -11,8 +11,10 @@ process.chdir(fileURLToPath(new URL('..', import.meta.url)))
 const PORT = Number(process.env.REGIA_API_PORT ?? 54321)
 const dir = process.argv.includes('--memory') ? undefined : '.local-db'
 const db = await openDb(dir)
-const SECRET = randomBytes(32)
-const refreshTokens = new Map()
+// La chiave resta nel database locale: riavviare il server non fa uscire nessuno.
+await db.exec('create table if not exists auth.dev_secret (value text not null)')
+await db.query('insert into auth.dev_secret select $1 where not exists (select 1 from auth.dev_secret)', [randomBytes(32).toString('hex')])
+const SECRET = (await db.query('select value from auth.dev_secret')).rows[0].value
 const recoveries = new Map()
 
 const b64 = (v) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url')
@@ -33,8 +35,7 @@ const publicUser = (u) => ({
 function session(u) {
   const exp = Math.floor(Date.now() / 1000) + 3600
   const body = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: u.id, role: 'authenticated', email: u.email, exp })}`
-  const refresh_token = randomUUID()
-  refreshTokens.set(refresh_token, u.id)
+  const refresh_token = `${u.id}.${sign(`refresh:${u.id}`)}`
   return { access_token: `${body}.${sign(body)}`, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token, user: publicUser(u) }
 }
 const fail = (status, code, msg) => Object.assign(new Error(msg), { status, body: { code, error_code: code, msg, message: msg } })
@@ -57,10 +58,10 @@ async function auth(path, url, req, body) {
     return session(u)
   }
   if (path === 'token') {
-    const uid = refreshTokens.get(body.refresh_token)
-    if (!uid) throw fail(400, 'refresh_token_not_found', 'Invalid Refresh Token')
-    refreshTokens.delete(body.refresh_token)
-    return session(await userBy('id', uid))
+    const [uid, signature] = String(body.refresh_token).split('.')
+    const u = signature && signature === sign(`refresh:${uid}`) ? await userBy('id', uid) : null
+    if (!u) throw fail(400, 'refresh_token_not_found', 'Invalid Refresh Token')
+    return session(u)
   }
   if (path === 'recover') {
     const u = await userBy('email', String(body.email).toLowerCase())
@@ -90,6 +91,8 @@ const ident = (name) => {
 
 async function rest(path, url, req, body) {
   const uid = readToken(req.headers.authorization)
+  // Come Supabase: un token non valido è un errore, non un visitatore anonimo.
+  if (!uid && (req.headers.authorization ?? '').split('.').length === 3) throw fail(401, 'PGRST301', 'JWT non valido')
   if (path.startsWith('rpc/')) {
     const names = Object.keys(body ?? {})
     const args = names.map((n, i) => `${ident(n)} => $${i + 1}`).join(', ')

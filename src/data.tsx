@@ -3,7 +3,7 @@ import { allRows, messageOf, must, supabase } from './backend'
 import { useSession } from './session'
 import { useToast } from './toast'
 import type {
-  Comment, Company, Content, ContentFields, Every, Fee, Income, IncomeFields, Invite, Member, Person, Profile, Role,
+  Comment, Company, Content, ContentFields, Every, Fee, Income, IncomeFields, Invite, Member, PartnerInvite, Person, Profile, Role,
 } from './types'
 
 /** Tutto quello che posso vedere, di tutte le aziende: le regole del database scelgono le righe. */
@@ -13,6 +13,8 @@ type Data = {
   members: Member[]
   profiles: Profile[]
   invites: Invite[]
+  /** Solo quelli creati da me. */
+  partnerInvites: PartnerInvite[]
   fees: Fee[]
   incomes: Income[]
 }
@@ -30,6 +32,8 @@ type DataCtx = Data & {
   deleteComment: (id: string) => Promise<boolean>
   createInvite: (companyId: string, role: Invite['role'], label: string) => Promise<Invite>
   revokeInvite: (id: string) => Promise<boolean>
+  createPartnerInvite: (label: string) => Promise<PartnerInvite>
+  revokePartnerInvite: (id: string) => Promise<boolean>
   setRole: (companyId: string, userId: string, role: Role) => Promise<boolean>
   removePerson: (companyId: string, userId: string) => Promise<boolean>
   /** null: il compenso finisce, le scadenze già passate restano. */
@@ -45,16 +49,17 @@ const POLL_MS = 30_000
 const TABLES = ['contents', 'comments', 'members', 'fees', 'incomes']
 
 async function fetchAll(): Promise<Data> {
-  const [contents, comments, members, profiles, invites, fees, incomes] = await Promise.all([
+  const [contents, comments, members, profiles, invites, partnerInvites, fees, incomes] = await Promise.all([
     allRows<Content>('contents'),
     allRows<Comment>('comments'),
     allRows<Member>('members', 'workspace_id', 'user_id'),
     allRows<Profile>('profiles'),
     allRows<Invite>('invites'),
+    allRows<PartnerInvite>('partner_invites'),
     allRows<Fee>('fees', 'workspace_id'),
     allRows<Income>('incomes'),
   ])
-  return { contents, comments, members, profiles, invites, fees, incomes }
+  return { contents, comments, members, profiles, invites, partnerInvites, fees, incomes }
 }
 
 export function DataProvider({ fallback, children }: {
@@ -190,6 +195,12 @@ export function DataProvider({ fallback, children }: {
         return invite
       },
       revokeInvite: (id) => call('revoke_invite', { invite_id: id }),
+      createPartnerInvite: async (invite_label) => {
+        const invite = (await must(supabase.rpc('create_partner_invite', { invite_label }))) as PartnerInvite
+        await reload()
+        return invite
+      },
+      revokePartnerInvite: (id) => call('revoke_partner_invite', { invite_id: id }),
       setRole: (ws, member, new_role) => call('set_member_role', { ws, member, new_role }),
       removePerson: (ws, member) => call('remove_member', { ws, member }),
       setFee: (ws, fee) =>

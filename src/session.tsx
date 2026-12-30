@@ -41,6 +41,8 @@ type SessionCtx = {
   /** Crea un'azienda per ognuna di quelle rimaste nel browser, con i suoi contenuti. */
   importLegacy: () => Promise<void>
   acceptInvite: (token: string) => Promise<void>
+  /** Entra come titolare in tutte le aziende di chi ha mandato il link. */
+  acceptPartnerInvite: (token: string) => Promise<void>
   signOut: () => Promise<void>
 }
 
@@ -153,6 +155,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const id = (await must(supabase.rpc('accept_invite', { invite_token: token }))) as string
         await refreshWorkspaces()
         setScope(id)
+        dropInvite()
+      },
+      acceptPartnerInvite: async (token) => {
+        await must(supabase.rpc('accept_partner_invite', { invite_token: token }))
+        await refreshWorkspaces()
+        setScope(null)
         dropInvite()
       },
       signOut: async () => {

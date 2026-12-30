@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { CreateWorkspaceForm } from '../components/CreateWorkspaceForm'
 import { todayKey } from '../components/incomes'
 import { Button, Dialog, DialogHeader, WorkspaceMark } from '../components/ui'
+import { PartnersSection } from './PartnersSection'
 import { useData } from '../data'
 import { byDate, isLate, ROLE_META, shortWhen } from '../lib'
 import { euro, EVERY_META, sumCents } from '../money'
@@ -22,6 +23,7 @@ export function CompaniesPage() {
       <ul className="divide-y divide-line border-y border-line">
         {companies.map((c) => <CompanyRow key={c.id} company={c} />)}
       </ul>
+      {companies.some((c) => c.role === 'owner') ? <PartnersSection /> : null}
       {creating ? (
         <Dialog label="Nuova azienda" onClose={() => setCreating(false)}>
           <DialogHeader title="Nuova azienda" onClose={() => setCreating(false)} />

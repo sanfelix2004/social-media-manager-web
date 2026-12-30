@@ -36,7 +36,10 @@ export function InviteDialog({ existing, onClose }: { existing?: Invite; onClose
   return (
     <Dialog label={title} onClose={onClose}>
       <DialogHeader title={title} onClose={onClose} />
-      {invite ? <ShareInvite invite={invite} onClose={onClose} /> : (
+      {invite ? (
+        <ShareInvite invite={invite} subject={`Invito al calendario di ${company.name}`}
+          intro={`Ti invito su Regia, il calendario social di ${company.name}. Entra da qui:`} onClose={onClose} />
+      ) : (
         <form onSubmit={submit} className="space-y-5 px-5 pb-5">
           <TextField label="Nome o email" required maxLength={120} data-autofocus autoComplete="off" value={label} onChange={(e) => setLabel(e.target.value)}
             placeholder="Es. Giulia, montaggio video" hint="Ti serve per riconoscere l’invito nell’elenco." />
@@ -59,11 +62,14 @@ export function InviteDialog({ existing, onClose }: { existing?: Invite; onClose
   )
 }
 
-function ShareInvite({ invite, onClose }: { invite: Invite; onClose: () => void }) {
-  const { company } = useCompany()
+export function ShareInvite({ invite, subject, intro, onClose }: {
+  invite: { token: string; label: string }
+  subject: string
+  intro: string
+  onClose: () => void
+}) {
   const [copied, setCopied] = useState(false)
   const link = inviteLink(invite.token)
-  const intro = `Ti invito su Regia, il calendario social di ${company.name}. Entra da qui:`
   const message = `${intro}\n${link}`
   const to = looksLikeEmail(invite.label) ? encodeURIComponent(invite.label) : ''
 
@@ -86,7 +92,7 @@ function ShareInvite({ invite, onClose }: { invite: Invite; onClose: () => void 
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
         <a className="btn btn-go" target="_blank" rel="noopener noreferrer" href={`https://wa.me/?text=${encodeURIComponent(message)}`}><MessageCircle size={17} /> WhatsApp</a>
-        <a className="btn btn-plain" href={`mailto:${to}?subject=${encodeURIComponent(`Invito al calendario di ${company.name}`)}&body=${encodeURIComponent(message)}`}><Mail size={17} /> Email</a>
+        <a className="btn btn-plain" href={`mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`}><Mail size={17} /> Email</a>
         {'share' in navigator ? (
           <Button className="sm:col-span-2" onClick={() => void navigator.share({ title: 'Invito su Regia', text: intro, url: link }).catch(() => {})}><Share2 size={17} /> Altre app</Button>
         ) : null}

@@ -152,6 +152,13 @@ function InviteCard({ token }: { token: string }) {
       </div>
     )
   }
+  if (preview.companies) {
+    return (
+      <div className="mb-8 rounded-md bg-chroma-wash p-4">
+        <p>{preview.invited_by || 'Qualcuno'} ti invita come socio: avrai gli stessi poteri su {preview.companies.map((c) => c.name).join(', ')}.</p>
+      </div>
+    )
+  }
   return (
     <div className="mb-8 flex items-center gap-3 rounded-md bg-chroma-wash p-4">
       <WorkspaceMark workspace={{ name: preview.workspace, color: preview.color }} size={44} />
@@ -162,7 +169,7 @@ function InviteCard({ token }: { token: string }) {
 
 /** Accesso già fatto e un invito in mano: conferma esplicita, così si vede con quale account si entra. */
 export function AcceptInvitePage({ token }: { token: string }) {
-  const { user, acceptInvite, dropInvite, signOut, setScope } = useSession()
+  const { user, acceptInvite, acceptPartnerInvite, dropInvite, signOut, setScope } = useSession()
   const status = useInvitePreview(token)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -175,7 +182,7 @@ export function AcceptInvitePage({ token }: { token: string }) {
   async function accept() {
     setBusy(true)
     try {
-      await acceptInvite(token)
+      await (preview?.companies ? acceptPartnerInvite(token) : acceptInvite(token))
     } catch (err) {
       setError(messageOf(err))
       setBusy(false)
@@ -186,9 +193,13 @@ export function AcceptInvitePage({ token }: { token: string }) {
     <Stage>
       {preview && (open || already) ? (
         <>
-          <WorkspaceMark workspace={{ name: preview.workspace, color: preview.color }} size={64} />
-          <h1 className="mt-5 text-3xl [overflow-wrap:anywhere]">{already ? `Sei già in ${preview.workspace}` : `Entra in ${preview.workspace}`}</h1>
-          {already ? null : (
+          {preview.companies
+            ? <div className="flex flex-wrap gap-2">{preview.companies.map((c, i) => <WorkspaceMark key={i} workspace={c} size={48} />)}</div>
+            : <WorkspaceMark workspace={{ name: preview.workspace, color: preview.color }} size={64} />}
+          <h1 className="mt-5 text-3xl [overflow-wrap:anywhere]">{preview.companies ? 'Entra come socio' : already ? `Sei già in ${preview.workspace}` : `Entra in ${preview.workspace}`}</h1>
+          {preview.companies ? (
+            <p className="mt-3">{preview.invited_by || 'Chi ti ha invitato'} ti fa <strong>titolare</strong> di {preview.companies.map((c) => c.name).join(', ')}. Potrai modificare tutto e vedere gli incassi.</p>
+          ) : already ? null : (
             <p className="mt-3">{preview.invited_by ? `${preview.invited_by} ti ha invitato` : 'Hai un invito'} come <strong>{ROLE_META[preview.role].label.toLowerCase()}</strong>. {ROLE_META[preview.role].can}</p>
           )}
           <div className="mt-6 space-y-3">

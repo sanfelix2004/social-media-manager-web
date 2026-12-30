@@ -45,13 +45,18 @@ export type Invite = {
   revoked_at: string | null
 }
 
+/** Link per un socio: vale per tutte le aziende di chi lo crea. */
+export type PartnerInvite = Omit<Invite, 'workspace_id' | 'role'>
+
 export type InvitePreview = {
   workspace_id: string | null
   workspace: string
   color: string
-  role: Exclude<Role, 'owner'>
+  role: Role
   invited_by: string
   state: 'open' | 'accepted' | 'revoked' | 'expired'
+  /** Presente solo negli inviti per un socio. */
+  companies?: { name: string; color: string }[]
 }
 
 /** I campi che una persona può scrivere. */

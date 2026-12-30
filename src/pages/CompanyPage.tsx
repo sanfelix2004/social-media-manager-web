@@ -129,7 +129,7 @@ function DetailsForm() {
         <TextField label="Referente" maxLength={80} autoComplete="off" value={contact} onChange={(e) => setContact(e.target.value)} placeholder="Con chi parli in azienda" />
         <TextField label="La tua email per i promemoria" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Vuoto: non ricevi promemoria" />
         <TextField label="Email del cliente" type="email" value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} placeholder="Vuoto: il cliente non riceve niente"
-          hint="Due ore prima di ogni uscita parte una sola email a tutti e due, con titolo, orario e piattaforme. Ognuno vede l’indirizzo dell’altro. I contenuti già pubblicati non vengono ricordati." />
+          hint="Due ore prima di ogni uscita parte una sola email a tutti e due, con titolo, orario e piattaforme. Ognuno vede l’indirizzo dell’altro. I contenuti già pubblicati non vengono ricordati. Se hai creato il link per il cliente, in Persone, l’email lo contiene." />
         {active === false ? (
           <p className="rounded-md bg-wash px-3 py-2 text-sm">I promemoria via email non sono attivi per questa azienda. Chiedi a chi gestisce Regia.</p>
         ) : null}

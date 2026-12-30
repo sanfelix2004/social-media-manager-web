@@ -54,6 +54,24 @@ test('lo stesso indirizzo scritto due volte riceve una sola email', async () => 
   assert.deepEqual((await claim())[0].recipients, ['owner@regia.test'])
 })
 
+test('il link del cliente entra solo nell’email che riceve anche lui', async () => {
+  const [{ token: link }] = await q('owner', 'select * from new_client_link($1)', [ws])
+  await q('owner', "update workspaces set client_email = 'cliente@regia.test' where id = $1", [ws])
+  await add('owner', ws, 'Con link', '1 hour')
+  const [row] = await claim()
+  assert.equal(row.client_token, link)
+  assert.ok(reminderMail(row).text.includes(`https://vato24.it/smm/#cliente=${link}`))
+  await q('owner', 'update workspaces set client_email = null where id = $1', [ws])
+  await add('owner', ws, 'Solo gestore', '1 hour')
+  assert.equal((await claim())[0].client_token, null)
+  await q('owner', "update workspaces set client_email = 'cliente@regia.test' where id = $1", [ws])
+  await q('owner', 'select remove_client_link($1)', [ws])
+  await add('owner', ws, 'Link spento', '1 hour')
+  const [off] = await claim()
+  assert.equal(off.client_token, null)
+  assert.match(reminderMail(off).text, /Calendario: https:\/\/vato24\.it\/smm\/$/)
+})
+
 test('senza indirizzi non parte niente', async () => {
   await q('owner', 'update workspaces set client_email = null, reminder_email = null where id = $1', [ws])
   await add('owner', ws, 'Nessuno', '1 hour')

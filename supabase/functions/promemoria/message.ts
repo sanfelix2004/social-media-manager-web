@@ -6,6 +6,8 @@ export type Reminder = {
   scheduled_at: string
   workspace: string
   recipients: string[]
+  /** Presente se l'azienda ha un link per il cliente. */
+  client_token?: string | null
 }
 
 const SITE = 'https://vato24.it/smm/'
@@ -31,7 +33,9 @@ export function reminderMail(r: Reminder) {
       `Quando: ${day} alle ${time}`,
       `Dove: ${r.platforms.map((p) => PLATFORMS[p] ?? p).join(', ') || 'da decidere'}`,
       '',
-      `Calendario: ${SITE}`,
+      ...(r.client_token
+        ? [`Apri il calendario, senza password: ${SITE}#cliente=${r.client_token}`, `Per chi lo gestisce: ${SITE}`]
+        : [`Calendario: ${SITE}`]),
     ].join('\n'),
   }
 }

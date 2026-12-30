@@ -39,7 +39,7 @@ export function CalendarPage() {
   const { scope, setScope } = useSession()
   const toast = useToast()
   const phone = useIsPhone()
-  const single = scope ? companies.find((c) => c.id === scope) : companies.length === 1 ? companies[0] : undefined
+  const single = companies.length === 1 ? companies[0] : companies.find((c) => c.id === scope)
   /** Nel calendario totale ogni contenuto mostra di che azienda è. */
   const total = !single
   const byId = useMemo(() => new Map(companies.map((c) => [c.id, c])), [companies])

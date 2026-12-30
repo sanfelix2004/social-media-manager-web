@@ -3,7 +3,7 @@ import { allRows, messageOf, must, supabase } from './backend'
 import { useSession } from './session'
 import { useToast } from './toast'
 import type {
-  Comment, Company, Content, ContentFields, Every, Fee, Income, IncomeFields, Invite, Member, PartnerInvite, Person, Profile, Role,
+  ClientLink, Comment, Company, Content, ContentFields, Every, Fee, Income, IncomeFields, Invite, Member, PartnerInvite, Person, Profile, Role,
 } from './types'
 
 /** Tutto quello che posso vedere, di tutte le aziende: le regole del database scelgono le righe. */
@@ -15,12 +15,14 @@ type Data = {
   invites: Invite[]
   /** Solo quelli creati da me. */
   partnerInvites: PartnerInvite[]
+  /** Solo delle aziende che gestisco. */
+  clientLinks: ClientLink[]
   fees: Fee[]
   incomes: Income[]
 }
 type NewContent = ContentFields & { workspace_id: string }
 
-type DataCtx = Data & {
+export type DataCtx = Data & {
   me: { id: string; name: string; email: string }
   companies: Company[]
   personName: (id: string | null) => string
@@ -36,6 +38,9 @@ type DataCtx = Data & {
   revokePartnerInvite: (id: string) => Promise<boolean>
   setRole: (companyId: string, userId: string, role: Role) => Promise<boolean>
   removePerson: (companyId: string, userId: string) => Promise<boolean>
+  /** Se il link c'è già lo cambia, e il vecchio smette di funzionare. */
+  newClientLink: (companyId: string) => Promise<boolean>
+  removeClientLink: (companyId: string) => Promise<boolean>
   /** null: il compenso finisce, le scadenze già passate restano. */
   setFee: (companyId: string, fee: { amount_cents: number; every: Every; first_due: string } | null) => Promise<boolean>
   addIncome: (income: IncomeFields) => Promise<boolean>
@@ -44,22 +49,23 @@ type DataCtx = Data & {
   reload: () => Promise<void>
 }
 
-const DataContext = createContext<DataCtx | null>(null)
+export const DataContext = createContext<DataCtx | null>(null)
 const POLL_MS = 30_000
 const TABLES = ['contents', 'comments', 'members', 'fees', 'incomes']
 
 async function fetchAll(): Promise<Data> {
-  const [contents, comments, members, profiles, invites, partnerInvites, fees, incomes] = await Promise.all([
+  const [contents, comments, members, profiles, invites, partnerInvites, clientLinks, fees, incomes] = await Promise.all([
     allRows<Content>('contents'),
     allRows<Comment>('comments'),
     allRows<Member>('members', 'workspace_id', 'user_id'),
     allRows<Profile>('profiles'),
     allRows<Invite>('invites'),
     allRows<PartnerInvite>('partner_invites'),
+    allRows<ClientLink>('client_links', 'workspace_id'),
     allRows<Fee>('fees', 'workspace_id'),
     allRows<Income>('incomes'),
   ])
-  return { contents, comments, members, profiles, invites, partnerInvites, fees, incomes }
+  return { contents, comments, members, profiles, invites, partnerInvites, clientLinks, fees, incomes }
 }
 
 export function DataProvider({ fallback, children }: {
@@ -203,6 +209,8 @@ export function DataProvider({ fallback, children }: {
       revokePartnerInvite: (id) => call('revoke_partner_invite', { invite_id: id }),
       setRole: (ws, member, new_role) => call('set_member_role', { ws, member, new_role }),
       removePerson: (ws, member) => call('remove_member', { ws, member }),
+      newClientLink: (ws) => call('new_client_link', { ws }),
+      removeClientLink: (ws) => call('remove_client_link', { ws }),
       setFee: (ws, fee) =>
         call('set_fee', { ws, cents: fee?.amount_cents ?? null, every: fee?.every ?? null, first_due: fee?.first_due ?? null }),
       addIncome: (income) => insert('incomes', income),

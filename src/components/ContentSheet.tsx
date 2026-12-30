@@ -6,7 +6,7 @@ import {
   similarContents, STATUS_META, STATUSES,
 } from '../lib'
 import { useToast } from '../toast'
-import type { Company, Content, ContentFields, Platform } from '../types'
+import type { Comment, Company, Content, ContentFields, Platform } from '../types'
 import { useCompany, useData } from '../data'
 import { Avatar, Button, Dialog, DialogHeader, Field, KIND_ICON, KindTile, SelectField, StatusDot, TextField, WorkspaceMark } from './ui'
 
@@ -289,6 +289,8 @@ function Comments({ contentId }: { contentId: string }) {
   const [busy, setBusy] = useState(false)
   const list = comments.filter((c) => c.content_id === contentId).sort((a, b) => a.created_at.localeCompare(b.created_at))
 
+  const authorOf = (c: Comment) => (c.from_client ? 'Cliente' : personName(c.author_id))
+
   async function send(e: FormEvent) {
     e.preventDefault()
     if (!body.trim()) return
@@ -303,9 +305,9 @@ function Comments({ contentId }: { contentId: string }) {
       <ul className="space-y-3">
         {list.map((c) => (
           <li key={c.id} className="flex gap-2.5">
-            <Avatar id={c.author_id ?? ''} name={personName(c.author_id)} size={28} />
+            <Avatar id={c.author_id ?? ''} name={authorOf(c)} size={28} />
             <div className="min-w-0 flex-1">
-              <p className="text-sm"><span className="font-semibold">{personName(c.author_id)}</span>{' '}
+              <p className="text-sm"><span className="font-semibold">{authorOf(c)}</span>{' '}
                 <span className="text-soft">{format(parseISO(c.created_at), 'd/M HH:mm')}</span></p>
               <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{c.body}</p>
             </div>

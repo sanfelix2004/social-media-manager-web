@@ -11,6 +11,10 @@ const INVITE_KEY = 'regia-pending-invite'
 /** Il codice viaggia dopo il #: il browser non lo manda a nessun server. */
 export const inviteLink = (token: string) => `${APP_URL}#invito=${token}`
 
+/** Resta nell'indirizzo: chi lo salva tra i preferiti ritrova il calendario. */
+export const clientLink = (token: string) => `${APP_URL}#cliente=${token}`
+export const clientTokenFromUrl = () => new URLSearchParams(window.location.hash.slice(1)).get('cliente')
+
 function takeInviteFromUrl(): string | null {
   const token = new URLSearchParams(window.location.hash.slice(1)).get('invito')
   if (token) {

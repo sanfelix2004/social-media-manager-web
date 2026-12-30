@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { isConfigured, supabase } from './backend'
 import { Layout } from './components/Layout'
@@ -5,22 +6,30 @@ import { Button, Loading } from './components/ui'
 import { DataProvider } from './data'
 import { AcceptInvitePage, AuthPage, FirstWorkspacePage, NewPasswordPage, NotConfiguredPage } from './pages/AuthPage'
 import { CalendarPage } from './pages/CalendarPage'
+import { ClientPage } from './pages/ClientPage'
 import { CompaniesPage } from './pages/CompaniesPage'
 import { CompanyPage } from './pages/CompanyPage'
 import { IncomePage } from './pages/IncomePage'
 import { ProfilePage } from './pages/ProfilePage'
-import { SessionProvider, useSession } from './session'
+import { clientTokenFromUrl, SessionProvider, useSession } from './session'
 import { ToastProvider } from './toast'
 
 const basename = import.meta.env.BASE_URL.replace(/\/$/, '')
 
 export default function App() {
+  const [clientToken, setClientToken] = useState(clientTokenFromUrl)
+  useEffect(() => {
+    const onHash = () => setClientToken(clientTokenFromUrl())
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
   if (!isConfigured) return <NotConfiguredPage />
   return (
     <ToastProvider>
       <SessionProvider>
         <BrowserRouter basename={basename}>
-          <Gate />
+          {/* Il link del cliente vale da solo, anche dove qualcuno ha già fatto l'accesso. */}
+          {clientToken ? <ClientPage key={clientToken} token={clientToken} /> : <Gate />}
         </BrowserRouter>
       </SessionProvider>
     </ToastProvider>

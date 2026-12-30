@@ -88,4 +88,9 @@ export type Comment = {
   author_id: string | null
   body: string
   created_at: string
+  /** Scritto dal link del cliente, senza account. */
+  from_client: boolean
 }
+
+/** Apre il calendario di un'azienda senza account. */
+export type ClientLink = { workspace_id: string; token: string; created_at: string }

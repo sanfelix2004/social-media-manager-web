@@ -12,6 +12,7 @@ scripts/pubblica-smm.sh
 
 - Più aziende, ognuna con logo, referente, calendario e persone.
 - Calendario di tutte le aziende insieme, o di una sola.
+- Un link per il cliente che apre il calendario della sua azienda senza account: guarda, commenta e approva.
 - Un link unico per il socio, che diventa titolare di tutte le aziende di chi lo invita.
 - Incassi: compenso fisso con scadenze automatiche, entrate singole, ritardi e grafico dell'anno. Li vede solo il titolare.
 - Inviti con un link monouso da mandare su WhatsApp, email o dove vuoi. Scade dopo 7 giorni e si può annullare.

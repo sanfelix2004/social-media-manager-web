@@ -1,5 +1,5 @@
 import { Check, Copy, Mail, MessageCircle, Share2 } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { messageOf } from '../backend'
 import { ROLE_META } from '../lib'
 import { inviteLink } from '../session'
@@ -68,10 +68,19 @@ export function ShareInvite({ invite, subject, intro, onClose }: {
   intro: string
   onClose: () => void
 }) {
+  return (
+    <div className="space-y-4 px-5 pb-5">
+      <p>Manda questo link a <span className="font-semibold">{invite.label || 'chi vuoi invitare'}</span>. Vale per una persona sola e scade tra 7 giorni dalla creazione.</p>
+      <ShareLink link={inviteLink(invite.token)} subject={subject} intro={intro} to={looksLikeEmail(invite.label) ? invite.label : ''} />
+      <Button look="quiet" className="w-full" onClick={onClose}>Fatto</Button>
+    </div>
+  )
+}
+
+export function ShareLink({ link, subject, intro, to = '' }: { link: string; subject: string; intro: string; to?: string }) {
   const [copied, setCopied] = useState(false)
-  const link = inviteLink(invite.token)
+  const field = useRef<HTMLInputElement>(null)
   const message = `${intro}\n${link}`
-  const to = looksLikeEmail(invite.label) ? encodeURIComponent(invite.label) : ''
 
   async function copy() {
     try {
@@ -79,25 +88,23 @@ export function ShareInvite({ invite, subject, intro, onClose }: {
       setCopied(true)
       window.setTimeout(() => setCopied(false), 2500)
     } catch {
-      document.querySelector<HTMLInputElement>('#invite-link')?.select()
+      field.current?.select()
     }
   }
 
   return (
-    <div className="space-y-4 px-5 pb-5">
-      <p>Manda questo link a <span className="font-semibold">{invite.label || 'chi vuoi invitare'}</span>. Vale per una persona sola e scade tra 7 giorni dalla creazione.</p>
+    <div className="space-y-4">
       <div className="flex gap-2">
-        <input id="invite-link" aria-label="Link d’invito" readOnly value={link} onFocus={(e) => e.target.select()} className="field" />
+        <input ref={field} aria-label="Link da mandare" readOnly value={link} onFocus={(e) => e.target.select()} className="field" />
         <Button look="main" onClick={() => void copy()}>{copied ? <><Check size={17} /> Copiato</> : <><Copy size={17} /> Copia</>}</Button>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
         <a className="btn btn-go" target="_blank" rel="noopener noreferrer" href={`https://wa.me/?text=${encodeURIComponent(message)}`}><MessageCircle size={17} /> WhatsApp</a>
-        <a className="btn btn-plain" href={`mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`}><Mail size={17} /> Email</a>
+        <a className="btn btn-plain" href={`mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`}><Mail size={17} /> Email</a>
         {'share' in navigator ? (
-          <Button className="sm:col-span-2" onClick={() => void navigator.share({ title: 'Invito su Regia', text: intro, url: link }).catch(() => {})}><Share2 size={17} /> Altre app</Button>
+          <Button className="sm:col-span-2" onClick={() => void navigator.share({ title: subject, text: intro, url: link }).catch(() => {})}><Share2 size={17} /> Altre app</Button>
         ) : null}
       </div>
-      <Button look="quiet" className="w-full" onClick={onClose}>Fatto</Button>
     </div>
   )
 }

@@ -2,6 +2,7 @@ import { differenceInCalendarDays, parseISO } from 'date-fns'
 import { UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { InviteDialog } from '../components/InviteDialog'
+import { ClientLinkSection } from './ClientLinkSection'
 import { Avatar, Button, Dialog, DialogHeader } from '../components/ui'
 import { messageOf } from '../backend'
 import { canManage, ROLE_META } from '../lib'
@@ -41,6 +42,7 @@ export function PeoplePanel() {
 
   return (
     <div className="w-full max-w-4xl">
+      {manager ? <ClientLinkSection /> : null}
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg">Chi vede questo calendario</h2>
         {manager ? <Button look="main" onClick={() => setDialog({})}><UserPlus size={18} /> Invita una persona</Button> : null}

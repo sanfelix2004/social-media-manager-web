@@ -1,11 +1,10 @@
 import { CalendarDays, Check, ChevronsUpDown, LogOut, Plus, Settings, Users } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { canManage, ROLE_META } from '../lib'
+import { ROLE_META } from '../lib'
 import { useSession } from '../session'
 import { useWorkspace } from '../workspace'
 import { CreateWorkspaceForm } from './CreateWorkspaceForm'
-import { ReminderWatcher } from './ReminderWatcher'
 import { Avatar, Dialog, DialogHeader, WorkspaceMark } from './ui'
 
 const LINKS = [
@@ -15,7 +14,7 @@ const LINKS = [
 ]
 
 export function Layout() {
-  const { workspace, me, people } = useWorkspace()
+  const { me, people } = useWorkspace()
   const { signOut } = useSession()
   const [creating, setCreating] = useState(false)
 
@@ -64,7 +63,6 @@ export function Layout() {
         ))}
       </nav>
 
-      {canManage(me.role) || me.role === 'editor' ? <ReminderWatcher key={workspace.id} /> : null}
       {creating ? (
         <Dialog label="Nuova azienda" onClose={() => setCreating(false)}>
           <DialogHeader title="Nuova azienda" onClose={() => setCreating(false)} />

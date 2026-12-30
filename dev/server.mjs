@@ -162,7 +162,7 @@ createServer(async (req, res) => {
     let out
     if (area === 'auth') out = await auth(path, url, req, body)
     else if (area === 'rest') out = await rest(path, url, req, body)
-    else if (area === 'promemoria') { console.log('  Promemoria (non inviato, siamo in locale):', path, body); out = { success: 'true' } }
+    else if (area === 'functions') { console.log('  Prova dei promemoria (non inviata, siamo in locale):', body); out = { sent: 1 } }
     else throw fail(404, 'not_found', url.pathname)
     res.writeHead(200, head).end(JSON.stringify(out))
   } catch (e) {
@@ -179,7 +179,6 @@ createServer(async (req, res) => {
       ...process.env,
       VITE_SUPABASE_URL: `http://127.0.0.1:${PORT}`,
       VITE_SUPABASE_PUBLISHABLE_KEY: 'locale',
-      VITE_REMINDER_ENDPOINT: `http://127.0.0.1:${PORT}/promemoria/v1`,
     },
   })
   vite.on('exit', (code) => process.exit(code ?? 0))

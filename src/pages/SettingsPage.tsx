@@ -1,10 +1,9 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
-import { messageOf, must, supabase } from '../backend'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { messageOf, must, sendTestReminder, supabase } from '../backend'
 import { ColorPicker } from '../components/CreateWorkspaceForm'
 import { Button, TextField } from '../components/ui'
 import { canEdit, canManage } from '../lib'
 import { contentCount, legacySummary, markImported, readLegacy } from '../legacy'
-import { sendTestEmail } from '../reminders'
 import { useSession } from '../session'
 import { useToast } from '../toast'
 import { useWorkspace } from '../workspace'
@@ -63,14 +62,28 @@ function WorkspaceForm() {
   const [name, setName] = useState(workspace.name)
   const [color, setColor] = useState(workspace.color)
   const [email, setEmail] = useState(workspace.reminder_email ?? '')
+  const [clientEmail, setClientEmail] = useState(workspace.client_email ?? '')
+  const [active, setActive] = useState<boolean>()
   const [busy, setBusy] = useState(false)
-  const changed = name.trim() !== workspace.name || color !== workspace.color || email.trim() !== (workspace.reminder_email ?? '')
+  const changed = name.trim() !== workspace.name || color !== workspace.color
+    || email.trim() !== (workspace.reminder_email ?? '') || clientEmail.trim() !== (workspace.client_email ?? '')
+
+  useEffect(() => {
+    let current = true
+    must(supabase.rpc('reminders_active', { ws: workspace.id })).then(
+      (value) => { if (current) setActive(Boolean(value)) },
+      () => undefined,
+    )
+    return () => { current = false }
+  }, [workspace.id])
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     setBusy(true)
     try {
-      await must(supabase.from('workspaces').update({ name: name.trim(), color, reminder_email: email.trim() || null }).eq('id', workspace.id).select('id'))
+      await must(supabase.from('workspaces').update({
+        name: name.trim(), color, reminder_email: email.trim() || null, client_email: clientEmail.trim() || null,
+      }).eq('id', workspace.id).select('id'))
       await refreshWorkspaces()
       toast('Azienda aggiornata')
     } catch (error) {
@@ -82,10 +95,10 @@ function WorkspaceForm() {
   async function test() {
     setBusy(true)
     try {
-      await sendTestEmail(email.trim(), workspace.name)
-      toast('Email di prova inviata')
-    } catch {
-      toast('Email non ancora attiva: cerca un messaggio di FormSubmit, premi “Activate” e riprova.', 'error')
+      await sendTestReminder(workspace.id)
+      toast(`Email di prova inviata a ${workspace.reminder_email}`)
+    } catch (error) {
+      toast(messageOf(error), 'error')
     }
     setBusy(false)
   }
@@ -95,11 +108,15 @@ function WorkspaceForm() {
       <form onSubmit={submit} className="space-y-4">
         <TextField label="Nome dell’azienda" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
         <ColorPicker value={color} onChange={setColor} />
-        <TextField label="Email per i promemoria" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Vuoto: nessun promemoria"
-          hint="Due ore prima di ogni uscita parte un’email con titolo, orario e piattaforme, se almeno una persona ha Regia aperta. La spedisce il servizio esterno FormSubmit, che la prima volta chiede di confermare l’indirizzo." />
+        <TextField label="La tua email per i promemoria" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Vuoto: non ricevi promemoria" />
+        <TextField label="Email del cliente" type="email" value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} placeholder="Vuoto: il cliente non riceve niente"
+          hint="Due ore prima di ogni uscita parte una sola email a tutti e due, con titolo, orario e piattaforme. Ognuno vede l’indirizzo dell’altro. I contenuti già pubblicati non vengono ricordati." />
+        {active === false ? (
+          <p className="rounded-md bg-wash px-3 py-2 text-sm">I promemoria via email non sono attivi per questa azienda. Chiedi a chi gestisce Regia.</p>
+        ) : null}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" look="main" disabled={busy || !changed || !name.trim()}>Salva azienda</Button>
-          <Button onClick={() => void test()} disabled={busy || changed || !workspace.reminder_email}>Manda una prova</Button>
+          <Button onClick={() => void test()} disabled={busy || changed || !active || !workspace.reminder_email}>Manda una prova a te</Button>
         </div>
       </form>
     </Section>

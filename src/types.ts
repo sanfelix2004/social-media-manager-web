@@ -12,6 +12,7 @@ export type Workspace = {
   name: string
   color: string
   reminder_email: string | null
+  client_email: string | null
 }
 
 export type Member = { user_id: string; role: Role; created_at: string }

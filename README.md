@@ -35,16 +35,31 @@ npm run dev:local
 ```
 
 Apri <http://localhost:5173/social-media-manager-web/>. I dati restano nella cartella `.local-db`: cancellala per ripartire da zero.
-I promemoria non vengono spediti e il link per la nuova password compare nel terminale. Il tempo reale in locale non c'è: gli altri vedono le modifiche entro 30 secondi.
+I promemoria non vengono spediti, in Impostazioni risultano non attivi e il link per la nuova password compare nel terminale. Il tempo reale in locale non c'è: gli altri vedono le modifiche entro 30 secondi.
 
 ## Metterla online
 
 1. Crea un progetto su [Supabase](https://supabase.com/dashboard).
-2. Nell'SQL Editor esegui il file in `supabase/migrations`.
+2. Nell'SQL Editor esegui in ordine i file in `supabase/migrations`.
 3. In **Authentication → Sign In / Providers → Email** spegni *Confirm email*, oppure configura un SMTP tuo: la posta integrata di Supabase scrive solo ai membri del progetto, quindi gli invitati non riceverebbero la conferma. Lo stesso SMTP serve per "Password dimenticata".
 4. In **Authentication → URL Configuration** imposta come *Site URL* e tra le *Redirect URLs* l'indirizzo del sito.
 5. Copia `.env.example` in `.env.production` e inserisci URL e chiave *publishable*. È una chiave pubblica e va nel repository. La chiave *secret* mai.
 6. Un push su `main` esegue i test e pubblica su GitHub Pages.
+
+### Promemoria via email
+
+Due ore prima di ogni uscita il server manda un'email a chi gestisce l'azienda e al cliente, anche se nessuno ha Regia aperta. Ogni 5 minuti `pg_cron` controlla le scadenze e, se serve, chiama la Edge Function `promemoria`, che spedisce da una casella Gmail.
+
+1. Pubblica `supabase/functions/promemoria` con la verifica del JWT spenta: chi chiama lo controllano le funzioni del database.
+2. In **Edge Functions → Secrets** aggiungi `GMAIL_USER` e `GMAIL_APP_PASSWORD`, una [password per le app](https://myaccount.google.com/apppasswords) di Google. Mai nel repository.
+3. Nell'SQL Editor indica l'indirizzo della funzione e l'account autorizzato. Le registrazioni sono aperte, quindi partono email solo per le aziende di cui quell'account è titolare:
+
+```sql
+update private.reminder_config set function_url = 'https://<progetto>.supabase.co/functions/v1/promemoria';
+insert into private.mail_senders select id from public.profiles where email = '<email dell''account>';
+```
+
+4. In **Impostazioni** scrivi gli indirizzi e premi *Manda una prova a te*.
 
 ## Comandi
 

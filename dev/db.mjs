@@ -8,8 +8,9 @@ const MIGRATIONS = new URL('../supabase/migrations/', import.meta.url)
 const BOOTSTRAP = `
 create role anon nologin;
 create role authenticated nologin;
+create role service_role nologin bypassrls;
 create schema auth;
-grant usage on schema auth, public to anon, authenticated;
+grant usage on schema auth, public to anon, authenticated, service_role;
 create table auth.users (
   id uuid primary key default gen_random_uuid(),
   email text unique,
@@ -28,11 +29,17 @@ alter default privileges in schema public grant execute on functions to anon, au
 export async function openDb(dataDir) {
   const db = await PGlite.create(dataDir)
   const { rows } = await db.query("select 1 from pg_roles where rolname = 'authenticated'")
-  if (rows.length === 0) {
-    await db.exec(BOOTSTRAP)
-    for (const file of (await readdir(MIGRATIONS)).filter((f) => f.endsWith('.sql')).sort()) {
-      await db.exec(await readFile(new URL(file, MIGRATIONS), 'utf8'))
-    }
+  if (rows.length === 0) await db.exec(BOOTSTRAP)
+  // I database locali nati prima di questo registro avevano solo la prima migrazione.
+  await db.exec(`create table if not exists auth.dev_migrations as
+    select '20261230100000_workspaces_and_invites.sql' as file where to_regclass('public.workspaces') is not null`)
+  if ((await db.query("select 1 from pg_roles where rolname = 'service_role'")).rows.length === 0) {
+    await db.exec('create role service_role nologin bypassrls; grant usage on schema auth, public to service_role')
+  }
+  const done = new Set((await db.query('select file from auth.dev_migrations')).rows.map((r) => r.file))
+  for (const file of (await readdir(MIGRATIONS)).filter((f) => f.endsWith('.sql') && !done.has(f)).sort()) {
+    await db.exec(await readFile(new URL(file, MIGRATIONS), 'utf8'))
+    await db.query('insert into auth.dev_migrations values ($1)', [file])
   }
   return db
 }

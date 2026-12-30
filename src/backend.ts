@@ -45,6 +45,14 @@ export async function must<T>(query: PromiseLike<{ data: T; error: unknown }>): 
   return data as NonNullable<T>
 }
 
+/** Manda l'email di prova dal server. In caso di errore mostra il motivo scritto dalla funzione. */
+export async function sendTestReminder(workspace: string) {
+  const { error } = await supabase.functions.invoke('promemoria', { body: { workspace } })
+  if (!error) return
+  const answer = error.context instanceof Response ? await error.context.json().catch(() => null) : null
+  throw answer?.message ? new UserError(answer.message) : error
+}
+
 const PAGE = 1000
 
 /** Supabase restituisce al massimo 1000 righe per volta: qui si leggono tutte. */

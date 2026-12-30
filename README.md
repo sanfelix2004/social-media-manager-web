@@ -2,7 +2,13 @@
 
 Il calendario social condiviso: cosa esce, quando esce e chi se ne occupa.
 
-**Sito:** [sanfelix2004.github.io/social-media-manager-web](https://sanfelix2004.github.io/social-media-manager-web/)
+**Sito:** [vato24.it/smm](https://vato24.it/smm/)
+
+Il vecchio indirizzo, [sanfelix2004.github.io/social-media-manager-web](https://sanfelix2004.github.io/social-media-manager-web/), resta attivo e usa lo stesso database: serve a importare i contenuti salvati nel browser prima degli account. Si aggiorna da solo a ogni push su `main`. Per aggiornare anche vato24.it/smm:
+
+```bash
+scripts/pubblica-smm.sh
+```
 
 - Più aziende, ognuna con il suo calendario e le sue persone.
 - Inviti con un link monouso da mandare su WhatsApp, email o dove vuoi. Scade dopo 7 giorni e si può annullare.
